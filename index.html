@@ -465,9 +465,9 @@
 
     <div class="hint">
       <b>✋ 五指张开</b> → 圣诞树炸成粒子雾团<br />
-      <span class="hint-hl">礼物盒开启 · 照片绕树环绕展示</span><br />
+      <b>🤏 拇指食指捏合</b> → <span class="hint-hl">礼盒飞入中央开盒看照片</span><br />
       握拳或离开画面 → 粒子重新聚拢<br />
-      <span style="opacity:.7"><kbd>空格</kbd> / <kbd>点击</kbd> 也可手动触发</span>
+      <span style="opacity:.7"><kbd>空格</kbd> 炸开 · <kbd>F</kbd> 开盒 · 点击画面也可炸开</span>
     </div>
   </div>
 
@@ -1143,17 +1143,18 @@
           return list;
         }
 
-        /* 不透明粒子材质：写深度 + 普通混合，能真正挡住盒内的照片 */
-        function giftMaterial() {
+        /* 不透明粒子材质：写深度 + 普通混合，能真正挡住盒内的照片
+           uBurst 由每颗礼盒独立驱动（捏合开盒时才炸），不再跟树的爆炸绑定 */
+        function giftMaterial(burst) {
           return new THREE.ShaderMaterial({
             uniforms: {
               uTime: U.uTime,
-              uProgress: U.uProgress,
+              uBurst: burst,
               uSizeScale: U.uSizeScale
             },
             vertexShader: `
               uniform float uTime;
-              uniform float uProgress;
+              uniform float uBurst;
               uniform float uSizeScale;
 
               attribute vec3 aFog;
@@ -1169,7 +1170,7 @@
               }
 
               void main(){
-                float stagger = clamp(uProgress * 1.45 - aDelay * 0.45, 0.0, 1.0);
+                float stagger = clamp(uBurst * 1.45 - aDelay * 0.45, 0.0, 1.0);
                 float p = easeInOut(stagger);
 
                 vec3 pos = mix(position, aFog, p);
@@ -1184,7 +1185,7 @@
                 gl_Position = projectionMatrix * mv;
 
                 vColor = aColor;
-                vAlpha = 1.0 - smoothstep(0.3, 0.78, uProgress);
+                vAlpha = 1.0 - smoothstep(0.3, 0.78, uBurst);
               }
             `,
             fragmentShader: `
@@ -1216,16 +1217,16 @@
         ];
 
         /* 礼物盒周围的粒子光环：独立于盒体，保持水平，不随盒子翻滚 */
-        function giftAuraMaterial() {
+        function giftAuraMaterial(burst) {
           return new THREE.ShaderMaterial({
             uniforms: {
               uTime: U.uTime,
-              uProgress: U.uProgress,
+              uBurst: burst,
               uSizeScale: U.uSizeScale
             },
             vertexShader: `
               uniform float uTime;
-              uniform float uProgress;
+              uniform float uBurst;
               uniform float uSizeScale;
 
               attribute float aAngle;
@@ -1242,7 +1243,7 @@
               void main(){
                 float ang = aAngle + uTime * aSpeed;
                 float r = aRadius * (1.0 + 0.05 * sin(uTime * 0.9 + aPhase * 6.283));
-                float y = aY + sin(uTime * 1.4 + aPhase * 6.283) * 0.07 + uProgress * 0.8;
+                float y = aY + sin(uTime * 1.4 + aPhase * 6.283) * 0.07 + uBurst * 0.8;
 
                 vec3 p = vec3(cos(ang) * r, y, sin(ang) * r);
                 vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -1253,7 +1254,7 @@
 
                 float tw = 0.5 + 0.5 * sin(uTime * 2.6 + aPhase * 42.0);
                 vC = aColor;
-                vA = (0.35 + 0.65 * tw) * (1.0 - uProgress * 0.9);
+                vA = (0.35 + 0.65 * tw) * (1.0 - smoothstep(0.15, 0.7, uBurst));
               }
             `,
             fragmentShader: `
@@ -1273,7 +1274,7 @@
           });
         }
 
-        function makeGiftAura(edge, colorHex) {
+        function makeGiftAura(edge, colorHex, burst) {
           const n = 300;
           const pos = new Float32Array(n * 3);
           const aAngle = new Float32Array(n);
@@ -1311,7 +1312,7 @@
           geo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
           geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
 
-          const pts = new THREE.Points(geo, giftAuraMaterial());
+          const pts = new THREE.Points(geo, giftAuraMaterial(burst));
           pts.frustumCulled = false;
           pts.renderOrder = 2;
           scene.add(pts);
@@ -1367,7 +1368,9 @@
           geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
           geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
 
-          const ptsObj = new THREE.Points(geo, giftMaterial());
+          const burst = { value: 0 };
+
+          const ptsObj = new THREE.Points(geo, giftMaterial(burst));
           ptsObj.frustumCulled = false;
           ptsObj.renderOrder = 1;
 
@@ -1376,12 +1379,16 @@
           holder.position.set(Math.cos(cfg.a) * cfg.r, cfg.y, Math.sin(cfg.a) * cfg.r);
           scene.add(holder);
 
-          const aura = makeGiftAura(cfg.edge, GIFT_COLORS[gi % GIFT_COLORS.length]);
+          const aura = makeGiftAura(cfg.edge, GIFT_COLORS[gi % GIFT_COLORS.length], burst);
           aura.position.copy(holder.position);
 
           gifts.push({
             obj: holder,
             aura: aura,
+            burst: burst,
+            orbit: new THREE.Vector3(Math.cos(cfg.a) * cfg.r, cfg.y, Math.sin(cfg.a) * cfg.r),
+            flyEase: 0,
+            cardIndex: gi,
             base: cfg,
             angle: cfg.a,
             phase: Math.random() * 6.28,
@@ -1856,17 +1863,8 @@
           return tex;
         }
 
-        /* 每张照片卡绑定一个礼物盒：平时缩小收在盒内，炸开后从盒中浮出并绕树干环绕 */
+        /* 每张照片卡绑定一个礼物盒：平时缩小收在盒内，捏合开盒时才展示 */
         const cards = [];
-        /* 环绕参数：绕树中心轴缓慢旋转，高度错落避免重叠 */
-        const CARD_ORBIT = [
-          { r: 5.1, y: 5.7 },
-          { r: 5.7, y: 3.2 },
-          { r: 5.3, y: 5.5 },
-          { r: 5.8, y: 3.2 },
-          { r: 5.2, y: 5.9 }
-        ];
-        const CARD_ORBIT_SPEED = 0.24;
 
         PHOTO_PATHS.forEach((path, i) => {
           const tex = makeCardTexture(path, i);
@@ -1884,18 +1882,99 @@
           mesh.scale.setScalar(0.3);
           scene.add(mesh);
 
-          const ob = CARD_ORBIT[i % CARD_ORBIT.length];
           cards.push({
             mesh: mesh,
             gift: gifts[i % gifts.length],
             phase: Math.random() * 6.28,
-            orbit: {
-              r: ob.r,
-              y: ob.y,
-              a: (i / PHOTO_PATHS.length) * Math.PI * 2
-            }
+            reveal: 0
           });
         });
+
+        /* ---------- 3.8b 捏合开盒：礼盒飞到屏幕中央炸开并展示照片 ---------- */
+
+        const feature = {
+          active: false,
+          phase: 'idle',          /* fly | burst | hold | back */
+          t: 0,
+          gift: null,
+          card: null,
+          next: 0
+        };
+        const stageVec = new THREE.Vector3();
+        const camDirVec = new THREE.Vector3();
+
+        function stagePosition(out) {
+          camera.getWorldDirection(camDirVec);
+          return out.copy(camera.position).addScaledVector(camDirVec, 9.6);
+        }
+
+        function openNextGift() {
+          if (feature.active) {
+            if (feature.phase === 'hold') closeGift();
+            return;
+          }
+          const g = gifts[feature.next % gifts.length];
+          feature.next++;
+          feature.active = true;
+          feature.phase = 'fly';
+          feature.t = 0;
+          feature.gift = g;
+          feature.card = cards.find((c) => c.gift === g) || null;
+        }
+
+        function closeGift() {
+          if (!feature.active || feature.phase === 'back') return;
+          feature.phase = 'back';
+          feature.t = 0;
+        }
+
+        function updateFeature(dt) {
+          if (!feature.active) return;
+          const g = feature.gift;
+          const c = feature.card;
+
+          if (feature.phase === 'fly') {
+            feature.t = Math.min(1, feature.t + dt / 0.8);
+            const e = feature.t * feature.t * (3 - 2 * feature.t);
+            g.flyEase = e;
+            g.burst.value = 0;
+            if (c) c.reveal = 0;
+            if (feature.t >= 1) {
+              feature.phase = 'burst';
+              feature.t = 0;
+            }
+          } else if (feature.phase === 'burst') {
+            feature.t = Math.min(1, feature.t + dt / 0.6);
+            g.flyEase = 1;
+            g.burst.value = Math.min(1, feature.t * 1.15);
+            if (c) c.reveal = clamp((feature.t - 0.15) / 0.7, 0, 1);
+            if (feature.t >= 1) {
+              feature.phase = 'hold';
+              feature.t = 0;
+            }
+          } else if (feature.phase === 'hold') {
+            feature.t += dt;
+            g.flyEase = 1;
+            g.burst.value = 1;
+            if (c) c.reveal = 1;
+            if (feature.t > 4.8) closeGift();
+          } else if (feature.phase === 'back') {
+            feature.t = Math.min(1, feature.t + dt / 0.7);
+            const e = feature.t * feature.t * (3 - 2 * feature.t);
+            g.flyEase = 1 - e;
+            g.burst.value = Math.max(0, 1 - e * 1.4);
+            if (c) c.reveal = Math.max(0, 1 - e * 1.7);
+            if (feature.t >= 1) {
+              g.flyEase = 0;
+              g.burst.value = 0;
+              if (c) c.reveal = 0;
+              feature.active = false;
+              feature.phase = 'idle';
+              feature.gift = null;
+              feature.card = null;
+            }
+          }
+        }
 
         /* ---------- 3.9 星空 & 地面光晕 ---------- */
 
@@ -2242,9 +2321,9 @@
             FW.col[i * 3] = 1;
             FW.col[i * 3 + 1] = 0.96;
             FW.col[i * 3 + 2] = 0.9;
-            FW.size[i] = rand(2.2, 4.6) * scale;
+            FW.size[i] = rand(1.3, 2.5) * scale;
             FW.birth[i] = born;
-            FW.life[i] = rand(0.18, 0.32);
+            FW.life[i] = rand(0.14, 0.24);
           }
 
           const at = FW.geo.attributes;
@@ -2312,6 +2391,9 @@
           if (e.code === 'Space') {
             e.preventDefault();
             manualToggle();
+          } else if (e.code === 'KeyF') {
+            e.preventDefault();
+            openNextGift();
           }
         });
         canvas.addEventListener('pointerup', (e) => {
@@ -2342,7 +2424,9 @@
           lastSeen: 0,
           lastOpenAt: 0,
           openFrames: 0,
-          smoothOpen: 0
+          smoothOpen: 0,
+          pinch: 9,
+          pinchLatch: false
         };
 
         const HAND_CONNECTIONS = [
@@ -2376,16 +2460,23 @@
           const thumbSpread = dist3(lm[4], lm[17]) / scale;
           if (thumbSpread > 1.12 && dist3(lm[4], lm[0]) > dist3(lm[2], lm[0]) * 1.04) ext++;
 
-          return ext;
+          /* 拇指指尖 ↔ 食指指尖，按掌长归一化，用于捏合判定；
+             食指收进掌心（握拳）时不算捏合，避免握拳误触发 */
+          let pinch = dist3(lm[4], lm[8]) / scale;
+          if (dist3(lm[8], lm[0]) / scale < 1.1) pinch = 9;
+
+          return { ext: ext, pinch: pinch };
         }
 
-        function drawOverlay(lm, open) {
+        function drawOverlay(lm, open, pinching) {
           const w = OV.w, h = OV.h;
           overlayCtx.clearRect(0, 0, w, h);
           if (!lm) return;
 
           overlayCtx.lineWidth = 3;
-          overlayCtx.strokeStyle = open ? 'rgba(255,206,138,0.95)' : 'rgba(139,255,208,0.85)';
+          overlayCtx.strokeStyle = pinching
+            ? 'rgba(255,180,120,1)'
+            : open ? 'rgba(255,206,138,0.95)' : 'rgba(139,255,208,0.85)';
           overlayCtx.lineCap = 'round';
           HAND_CONNECTIONS.forEach((c) => {
             const a = lm[c[0]], b = lm[c[1]];
@@ -2395,12 +2486,22 @@
             overlayCtx.stroke();
           });
 
+          /* 捏合时把拇指与食指指尖连一条亮线 */
+          if (pinching) {
+            overlayCtx.strokeStyle = 'rgba(255,214,160,0.95)';
+            overlayCtx.lineWidth = 2;
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(lm[4].x * w, lm[4].y * h);
+            overlayCtx.lineTo(lm[8].x * w, lm[8].y * h);
+            overlayCtx.stroke();
+          }
+
           for (let i = 0; i < lm.length; i++) {
             const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
             overlayCtx.beginPath();
             overlayCtx.arc(lm[i].x * w, lm[i].y * h, isTip ? 4.6 : 2.4, 0, Math.PI * 2);
             overlayCtx.fillStyle = isTip
-              ? (open ? 'rgba(255,222,168,1)' : 'rgba(180,255,225,1)')
+              ? (pinching ? 'rgba(255,190,130,1)' : open ? 'rgba(255,222,168,1)' : 'rgba(180,255,225,1)')
               : 'rgba(255,255,255,0.75)';
             overlayCtx.fill();
           }
@@ -2416,9 +2517,10 @@
             handState.lastSeen = now;
             handState.landmarks = lm;
 
-            const ext = analyzeHand(lm);
-            handState.count = ext;
-            handState.open = ext >= 5;
+            const info = analyzeHand(lm);
+            handState.count = info.ext;
+            handState.open = info.ext >= 5;
+            handState.pinch = info.pinch;
 
             if (handState.open) {
               handState.openFrames++;
@@ -2427,14 +2529,26 @@
               handState.openFrames = 0;
             }
 
-            drawOverlay(lm, handState.open);
+            /* 捏合边缘触发：< 0.38 触发一次，松开到 0.55 以上才重新武装 */
+            if (info.pinch < 0.34) {
+              if (!handState.pinchLatch) {
+                handState.pinchLatch = true;
+                openNextGift();
+              }
+            } else if (info.pinch > 0.52) {
+              handState.pinchLatch = false;
+            }
+
+            drawOverlay(lm, handState.open, info.pinch < 0.45);
           } else {
             handState.present = false;
             handState.open = false;
             handState.count = 0;
+            handState.pinch = 9;
+            handState.pinchLatch = false;
             handState.landmarks = null;
             handState.openFrames = 0;
-            drawOverlay(null, false);
+            drawOverlay(null, false, false);
           }
         }
 
@@ -2656,19 +2770,28 @@
 
           heartHalo.material.opacity = (0.34 + beat * 0.18) * Math.max(0, 1 - state.progress * 1.15);
 
-          /* --- 礼物盒环绕（含周围粒子光环） --- */
+          /* --- 礼物盒：始终沿原轨道环绕，被捏合选中时飞到屏幕中央 --- */
+          updateFeature(dt);
+
           for (let i = 0; i < gifts.length; i++) {
             const g = gifts[i];
-            g.angle += dt * g.base.sp * (1 + state.progress * 1.6);
-            const r = g.base.r * (1 + state.progress * 0.5);
-            const y = g.base.y + Math.sin(elapsed * 0.7 + g.phase) * 0.22 + state.progress * 0.8;
-            g.obj.position.set(Math.cos(g.angle) * r, y, Math.sin(g.angle) * r);
-            g.obj.rotation.y += dt * g.spin * (1 + state.progress * 2);
-            g.obj.rotation.x += dt * g.spin * 0.45;
+            g.angle += dt * g.base.sp;
+            const gy = g.base.y + Math.sin(elapsed * 0.7 + g.phase) * 0.22;
+            g.orbit.set(Math.cos(g.angle) * g.base.r, gy, Math.sin(g.angle) * g.base.r);
+
+            if (g.flyEase > 0.001) {
+              stagePosition(stageVec);
+              g.obj.position.lerpVectors(g.orbit, stageVec, g.flyEase);
+            } else {
+              g.obj.position.copy(g.orbit);
+            }
+
+            g.obj.rotation.y += dt * g.spin * (1 + g.flyEase * 1.6);
+            g.obj.rotation.x += dt * g.spin * 0.45 * (1 - g.flyEase * 0.7);
 
             if (g.aura) {
               g.aura.position.copy(g.obj.position);
-              g.aura.visible = state.progress < 0.92;
+              g.aura.visible = true;
             }
           }
 
@@ -2687,35 +2810,31 @@
             o.obj.visible = state.progress < 0.9;
           }
 
-          /* --- 照片卡：收在礼物盒中，炸开后浮出并绕树干环绕 --- */
-          const openRaw = clamp((state.progress - 0.45) / 0.4, 0, 1);
-          const openAmt = openRaw * openRaw * (3 - 2 * openRaw);
-
+          /* --- 照片卡：平时收在盒内，开盒时跟随盒子并在中央放大展示 --- */
           for (let i = 0; i < cards.length; i++) {
             const c = cards[i];
             const gp = c.gift.obj.position;
+            const rv = c.reveal;
 
-            /* 环绕圣诞树干（中心轴）：缓慢公转 + 轻微起伏 */
-            const orbA = c.orbit.a + elapsed * CARD_ORBIT_SPEED;
-            const ox = Math.cos(orbA) * c.orbit.r;
-            const oz = Math.sin(orbA) * c.orbit.r;
-            const oy = c.orbit.y + Math.sin(elapsed * 0.75 + c.phase) * 0.22;
-
-            const arc = Math.sin(openAmt * Math.PI) * 0.45;
+            /* 展示时朝观者方向浮出一点点，避免和碎裂的盒壳重叠 */
+            const dx = camera.position.x - gp.x;
+            const dy = camera.position.y - gp.y;
+            const dz = camera.position.z - gp.z;
+            const dl = Math.hypot(dx, dy, dz) || 1;
+            const push = rv * 0.9;
 
             c.mesh.position.set(
-              lerp(gp.x, ox, openAmt),
-              lerp(gp.y, oy, openAmt) + arc,
-              lerp(gp.z, oz, openAmt)
+              gp.x + (dx / dl) * push,
+              gp.y + (dy / dl) * push + Math.sin(elapsed * 0.9 + c.phase) * 0.04,
+              gp.z + (dz / dl) * push
             );
             c.mesh.quaternion.copy(camera.quaternion);
-            c.mesh.rotateY(Math.sin(elapsed * 0.5 + c.phase) * 0.16);
-            c.mesh.rotateZ(Math.sin(orbA) * 0.05);
-            c.mesh.scale.setScalar(0.3 + 0.75 * openAmt);
+            c.mesh.rotateY(Math.sin(elapsed * 0.5 + c.phase) * 0.1);
+            c.mesh.scale.setScalar(0.3 + 0.86 * rv);
 
             const d = camera.position.distanceTo(c.mesh.position);
             const depth = clamp(1.12 - (d - 16) * 0.045, 0.55, 1.0);
-            c.mesh.material.opacity = depth * (0.55 + 0.43 * openAmt);
+            c.mesh.material.opacity = depth * (0.55 + 0.44 * rv);
           }
 
           /* --- 冲击波 --- */
@@ -2756,6 +2875,9 @@
             if (!handAlive) {
               setTxt(stHand, 'hand', '手部 · 未检测');
               pillHand.classList.remove('hot');
+            } else if (handState.pinch < 0.45) {
+              setTxt(stHand, 'hand', '拇指食指捏合 · 开盒');
+              pillHand.classList.add('hot');
             } else if (palmOpen) {
               setTxt(stHand, 'hand', '五指张开 · ' + handState.count + '/5');
               pillHand.classList.add('hot');
