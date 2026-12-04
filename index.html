@@ -276,6 +276,34 @@
       background: rgba(255, 255, 255, .05);
     }
 
+    /* 轻提示：礼盒 / 圣诞树联动规则反馈 */
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: clamp(84px, 14vh, 148px);
+      transform: translate(-50%, 14px);
+      padding: 9px 18px 9px 16px;
+      border-radius: 999px;
+      white-space: nowrap;
+      font-size: 12px;
+      letter-spacing: .12em;
+      color: #ffe7c4;
+      background: rgba(10, 26, 22, .58);
+      border: 1px solid rgba(255, 200, 140, .42);
+      box-shadow: 0 0 30px rgba(255, 183, 106, .16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 7;
+      transition: opacity .3s ease, transform .3s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
     .retry {
       pointer-events: auto;
       margin-top: 9px;
@@ -465,10 +493,11 @@
 
     <div class="hint">
       <b>✋ 五指张开</b> → 圣诞树炸成粒子雾团<br />
-      <b>🤏 拇指食指捏合</b> → <span class="hint-hl">礼盒飞入中央开盒看照片</span><br />
-      握拳或离开画面 → 粒子重新聚拢<br />
-      <span style="opacity:.7"><kbd>空格</kbd> 炸开 · <kbd>F</kbd> 开盒 · 点击画面也可炸开</span>
+      <b>🤏 拇指食指捏合</b> → <span class="hint-hl">树炸开后礼盒才飞入中央拆开</span><br />
+      拆完一个礼盒 → <span class="hint-hl">3 秒内可接着拆下一个</span>，超时或主动合拢才聚拢<br />
+      <span style="opacity:.7"><kbd>空格</kbd> 炸开 / 合拢 · <kbd>F</kbd> 拆盒 · 点击画面也可炸开</span>
     </div>
+    <div class="toast" id="toast"></div>
   </div>
 
   <div class="boot" id="boot">
@@ -1144,7 +1173,8 @@
         }
 
         /* 不透明粒子材质：写深度 + 普通混合，能真正挡住盒内的照片
-           uBurst 由每颗礼盒独立驱动（捏合开盒时才炸），不再跟树的爆炸绑定 */
+           uBurst 由每颗礼盒独立驱动（只有圣诞树炸开、捏合拆盒时才炸）
+           礼盒一旦拆开，圣诞树会被锁在炸开状态，直到盒子合回去 */
         function giftMaterial(burst) {
           return new THREE.ShaderMaterial({
             uniforms: {
@@ -1890,7 +1920,24 @@
           });
         });
 
-        /* ---------- 3.8b 捏合开盒：礼盒飞到屏幕中央炸开并展示照片 ---------- */
+        /* ---------- 3.8b 拆盒：礼盒飞到屏幕中央炸开并展示照片 ---------- */
+
+        /* 轻提示 */
+        const toastEl = $('#toast');
+        let toastTimer = 0;
+        let toastLast = '';
+        let toastLastAt = -9999;
+
+        function toast(msg) {
+          const now = performance.now();
+          if (msg === toastLast && now - toastLastAt < 900) return;
+          toastLast = msg;
+          toastLastAt = now;
+          toastEl.textContent = msg;
+          toastEl.classList.add('show');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1900);
+        }
 
         const feature = {
           active: false,
@@ -1898,10 +1945,21 @@
           t: 0,
           gift: null,
           card: null,
-          next: 0
+          next: 0,
+          pending: false          /* 上一个盒子还在归位时又捏了一下 → 归位后立刻拆下一个 */
         };
         const stageVec = new THREE.Vector3();
         const camDirVec = new THREE.Vector3();
+
+        /* 拆完一个礼盒后的静候期：这段时间里手势 / 自动合拢都不生效，
+           留给玩家拆下一个盒子；没人继续拆，3 秒后圣诞树才自动合拢 */
+        const GIFT_GRACE_MS = 3000;
+        let giftGraceUntil = 0;
+
+        /* 只有圣诞树处于「炸开成雾团」的状态，礼盒才允许被拆开 */
+        function treeBlown() {
+          return state.exploded && state.progress > 0.5;
+        }
 
         function stagePosition(out) {
           camera.getWorldDirection(camDirVec);
@@ -1911,10 +1969,18 @@
         function openNextGift() {
           if (feature.active) {
             if (feature.phase === 'hold') closeGift();
+            else if (feature.phase === 'back') feature.pending = true;
+            return;
+          }
+          if (!treeBlown()) {
+            toast('圣诞树还没炸开，礼盒拆不开');
             return;
           }
           const g = gifts[feature.next % gifts.length];
           feature.next++;
+          /* 有人接着拆 → 取消静候期，圣诞树继续保持炸开 */
+          giftGraceUntil = 0;
+          feature.pending = false;
           feature.active = true;
           feature.phase = 'fly';
           feature.t = 0;
@@ -1972,6 +2038,15 @@
               feature.phase = 'idle';
               feature.gift = null;
               feature.card = null;
+
+              /* 归位过程中又捏了一下：直接接着拆下一个，不进入静候期 */
+              if (feature.pending) {
+                feature.pending = false;
+                openNextGift();
+              } else {
+                /* 盒子刚合上：开始 3 秒静候，等玩家拆下一个礼盒 */
+                giftGraceUntil = performance.now() + GIFT_GRACE_MS;
+              }
             }
           }
         }
@@ -2366,25 +2441,46 @@
           void flashEl.offsetWidth;
           flashEl.classList.add('go');
 
-          /* 没有摄像头时，留足时间看照片后自动复原 */
-          state.autoCollapseAt = cameraActive ? 0 : performance.now() + 9000;
+          /* 没有摄像头时，留足时间看照片 / 拆礼盒后自动复原（拆盒期间会顺延） */
+          state.autoCollapseAt = cameraActive ? 0 : performance.now() + 12000;
         }
 
-        function collapse() {
+        function collapse(fromUser) {
           if (!state.exploded) return;
+
+          /* 礼盒还开着（飞入 / 炸开 / 展示 / 返回中）：圣诞树必须保持炸开，不能合拢 */
+          if (feature.active) {
+            state.autoCollapseAt = performance.now() + 2600;
+            if (fromUser) toast('礼盒还开着，圣诞树先不合拢');
+            return;
+          }
+
+          /* 刚拆完一个礼盒的静候期：手势抖动 / 自动计时都不要抢着合拢，
+             由主循环在静候期结束时统一合拢 */
+          if (!fromUser && performance.now() < giftGraceUntil) return;
+
+          giftGraceUntil = 0;
           state.exploded = false;
           state.target = 0;
           state.autoCollapseAt = 0;
         }
 
-        /* 手动触发 */
+        /* 手动触发（空格 / 点击画面） */
         function manualToggle() {
-          if (state.exploded) {
-            collapse();
-          } else {
+          if (!state.exploded) {
             explode('manual');
             if (cameraActive) state.autoCollapseAt = performance.now() + 8000;
+            return;
           }
+
+          /* 树已炸开、礼盒正开着：这一下先把礼盒合上，树依然保持炸开 */
+          if (feature.active) {
+            if (feature.phase === 'burst' || feature.phase === 'hold') closeGift();
+            toast('礼盒还开着，圣诞树先不合拢');
+            return;
+          }
+
+          collapse(true);
         }
 
         window.addEventListener('keydown', (e) => {
@@ -2870,13 +2966,23 @@
 
           if (state.autoCollapseAt && now > state.autoCollapseAt) collapse();
 
+          /* --- 拆盒静候期：3 秒内没人拆下一个礼盒，圣诞树自动合拢 --- */
+          if (giftGraceUntil && !feature.active && now >= giftGraceUntil) {
+            giftGraceUntil = 0;
+            collapse();
+          }
+
           /* --- HUD --- */
           if (cameraActive) {
             if (!handAlive) {
               setTxt(stHand, 'hand', '手部 · 未检测');
               pillHand.classList.remove('hot');
             } else if (handState.pinch < 0.45) {
-              setTxt(stHand, 'hand', '拇指食指捏合 · 开盒');
+              if (treeBlown() || feature.active) {
+                setTxt(stHand, 'hand', '拇指食指捏合 · 拆礼盒');
+              } else {
+                setTxt(stHand, 'hand', '捏合无效 · 需先炸开圣诞树');
+              }
               pillHand.classList.add('hot');
             } else if (palmOpen) {
               setTxt(stHand, 'hand', '五指张开 · ' + handState.count + '/5');
@@ -2888,7 +2994,12 @@
           }
 
           let sceneTxt;
-          if (state.progress > 0.82) {
+          if (feature.active) {
+            sceneTxt = feature.phase === 'back' ? '礼盒归位 · 树保持炸开' : '礼盒已拆开 · 树锁定炸开';
+          } else if (giftGraceUntil) {
+            const left = Math.max(1, Math.ceil((giftGraceUntil - now) / 1000));
+            sceneTxt = '待拆下一个礼盒 · ' + left + 's 后合拢';
+          } else if (state.progress > 0.82) {
             sceneTxt = state.reason === 'hand' ? '手势触发 · 粒子雾团' : '粒子雾团 · 已炸开';
           } else if (state.progress < 0.12) {
             sceneTxt = '粒子稳定 · 松树成形';
@@ -2896,7 +3007,7 @@
             sceneTxt = state.target > 0.5 ? '粒子炸开中' : '粒子聚拢中';
           }
           setTxt(stScene, 'scene', sceneTxt);
-          pillScene.classList.toggle('hot', state.progress > 0.25);
+          pillScene.classList.toggle('hot', state.progress > 0.25 || feature.active);
 
           /* --- 自适应画质 --- */
           fpsAcc += dt;
