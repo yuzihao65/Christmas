@@ -71,6 +71,12 @@
       inset: 0;
       z-index: 6;
       pointer-events: none;
+      opacity: 0;
+      transition: opacity 1.2s ease .35s;
+    }
+
+    .ui.ready {
+      opacity: 1;
     }
 
     /* 标题 */
@@ -304,6 +310,145 @@
       transform: translate(-50%, 0);
     }
 
+    /* ---------- 首页：Merry Christmas + 开启按钮 ---------- */
+    .intro {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(16px, 2.6vh, 30px);
+      padding: 26px;
+      text-align: center;
+      background:
+        radial-gradient(ellipse 74% 58% at 50% 46%, rgba(8, 30, 25, .62), rgba(2, 8, 11, .93) 60%, rgba(0, 3, 6, .97) 100%);
+      opacity: 1;
+      visibility: visible;
+      transition: opacity .95s ease, visibility .95s ease;
+    }
+
+    .intro.off {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .intro-kicker {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: clamp(9px, 1.05vw, 11.5px);
+      letter-spacing: .52em;
+      text-indent: .52em;
+      text-transform: uppercase;
+      color: rgba(178, 244, 224, .62);
+      animation: fadeUp 1.4s .15s both cubic-bezier(.22, 1, .36, 1);
+    }
+
+    .intro-title {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", "Songti SC", "STSong", serif;
+      font-weight: 400;
+      font-size: clamp(34px, 8.6vw, 118px);
+      line-height: 1.06;
+      letter-spacing: .035em;
+      white-space: nowrap;
+      background: linear-gradient(102deg, #ffffff 2%, #ffe9c8 30%, #ffc97e 52%, #a9ffd9 84%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 34px rgba(255, 196, 138, .34)) drop-shadow(0 0 80px rgba(140, 255, 210, .16));
+      animation: introTitle 2.1s .1s both cubic-bezier(.22, 1, .36, 1);
+    }
+
+    .intro-rule {
+      width: clamp(90px, 13vw, 190px);
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 214, 158, .75), rgba(139, 255, 208, .35), transparent);
+      animation: fadeUp 1.4s .45s both cubic-bezier(.22, 1, .36, 1);
+    }
+
+    .intro-btn {
+      pointer-events: auto;
+      position: relative;
+      margin-top: clamp(6px, 1.4vh, 16px);
+      padding: 15px clamp(24px, 3.2vw, 42px);
+      border: 1px solid rgba(255, 206, 152, .55);
+      border-radius: 999px;
+      cursor: pointer;
+      font-family: var(--ui);
+      font-size: clamp(12.5px, 1.35vw, 15px);
+      letter-spacing: .24em;
+      text-indent: .24em;
+      color: #ffe9c9;
+      background: linear-gradient(180deg, rgba(255, 205, 150, .17), rgba(255, 205, 150, .045));
+      box-shadow: 0 12px 42px rgba(0, 0, 0, .55), inset 0 0 26px rgba(255, 196, 138, .09);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: transform .35s cubic-bezier(.22, 1, .36, 1), box-shadow .35s, background .35s, color .35s;
+      animation: fadeUp 1.4s .7s both cubic-bezier(.22, 1, .36, 1);
+    }
+
+    .intro-btn::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      border: 1px solid rgba(255, 206, 152, .5);
+      animation: btnRing 3.2s ease-out infinite;
+      pointer-events: none;
+    }
+
+    .intro-btn:hover {
+      transform: translateY(-2px) scale(1.015);
+      color: #fff6e6;
+      background: linear-gradient(180deg, rgba(255, 205, 150, .26), rgba(255, 205, 150, .09));
+      box-shadow: 0 18px 52px rgba(0, 0, 0, .6), 0 0 44px rgba(255, 190, 128, .26), inset 0 0 30px rgba(255, 205, 150, .14);
+    }
+
+    .intro-btn:active {
+      transform: translateY(0) scale(.99);
+    }
+
+    .intro-note {
+      margin: 0;
+      font-size: 10.5px;
+      letter-spacing: .16em;
+      color: rgba(186, 232, 216, .45);
+      animation: fadeUp 1.4s .95s both cubic-bezier(.22, 1, .36, 1);
+    }
+
+    @keyframes introTitle {
+      from {
+        opacity: 0;
+        transform: translateY(18px) scale(.985);
+        filter: blur(6px);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    @keyframes btnRing {
+      0% {
+        opacity: .75;
+        transform: scale(1);
+      }
+
+      55% {
+        opacity: 0;
+        transform: scale(1.22);
+      }
+
+      100% {
+        opacity: 0;
+        transform: scale(1.22);
+      }
+    }
+
     .retry {
       pointer-events: auto;
       margin-top: 9px;
@@ -500,6 +645,14 @@
     <div class="toast" id="toast"></div>
   </div>
 
+  <div class="intro off" id="intro">
+    <p class="intro-kicker">PARTICLE CHRISTMAS · 2026</p>
+    <h1 class="intro-title">Merry Christmas</h1>
+    <div class="intro-rule"></div>
+    <button class="intro-btn" id="introBtn" type="button">点击打开属于你的圣诞</button>
+    <p class="intro-note">建议允许摄像头，用手势唤醒这片雪夜</p>
+  </div>
+
   <div class="boot" id="boot">
     <div class="boot-ring"></div>
     <div class="boot-text" id="bootText">正在凝聚粒子</div>
@@ -667,8 +820,46 @@
         const U = {
           uTime: { value: 0 },
           uProgress: { value: 0 },
-          uSizeScale: { value: 1 }
+          uSizeScale: { value: 1 },
+          /* 入场进度：0 = 粒子散在画面四边之外，1 = 完全聚成圣诞树 */
+          uAssemble: { value: 0 }
         };
+
+        /* 首页状态：点击按钮后 started = true，粒子开始从四周涌入 */
+        const intro = {
+          started: false,
+          t: 0
+        };
+        const introEl = $('#intro');
+        const introBtn = $('#introBtn');
+        const uiEl = $('.ui');
+        /* 粒子从画面四边汇聚成树的总时长（秒）—— 想更慢就调大 */
+        const ASSEMBLE_TIME = 4.8;
+
+        /* 计算入场起点的参考相机：与首帧相机位姿一致，保证起点落在画面之外 */
+        const introCam = new THREE.PerspectiveCamera(52, 1, 0.1, 400);
+        introCam.position.set(0, 5.9, 18.2);
+        introCam.lookAt(0, 4.15, 0);
+        introCam.updateMatrixWorld(true);
+
+        const _edgeV = new THREE.Vector3();
+
+        /* 在屏幕四条边上取一点，再向外推一段，得到「画面之外」的世界坐标 */
+        function edgeStart(out) {
+          const aspect = Math.max(0.55, window.innerWidth / Math.max(1, window.innerHeight));
+          const tanY = Math.tan((52 * Math.PI / 180) * 0.5);
+          const d = rand(7, 15.5);
+          const side = (Math.random() * 4) | 0;
+          let nx = 0, ny = 0;
+          if (side === 0) { nx = -1; ny = rand(-1.05, 1.05); }
+          else if (side === 1) { nx = 1; ny = rand(-1.05, 1.05); }
+          else if (side === 2) { nx = rand(-1.05, 1.05); ny = -1; }
+          else { nx = rand(-1.05, 1.05); ny = 1; }
+          const m = rand(1.08, 1.9);
+          const x = nx * m * tanY * aspect * d;
+          const y = ny * m * tanY * d;
+          return out.set(x, y, -d).applyMatrix4(introCam.matrixWorld);
+        }
 
         /* ---------- 3.3 粒子着色器 ---------- */
 
@@ -676,9 +867,11 @@
       uniform float uTime;
       uniform float uProgress;
       uniform float uSizeScale;
+      uniform float uAssemble;
 
       attribute vec3 aFog;
       attribute vec3 aColor;
+      attribute vec3 aStart;
       attribute float aSize;
       attribute float aDelay;
 
@@ -712,10 +905,16 @@
         pos.y += cos(uTime * 1.05 + aDelay * 5.100) * swirl;
         pos.z += sin(uTime * 0.75 + aDelay * 4.300) * swirl;
 
-        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+        /* 入场：每颗粒子从画面四边之外飞向自己的最终位置（世界坐标混合，兼容分组变换） */
+        float ai = clamp((uAssemble - aDelay * 0.2) / 0.8, 0.0, 1.0);
+        ai = easeInOut(ai);
+        vec3 worldFinal = (modelMatrix * vec4(pos, 1.0)).xyz;
+        vec3 worldPos = mix(aStart, worldFinal, ai);
+
+        vec4 mv = viewMatrix * vec4(worldPos, 1.0);
         float dist = max(-mv.z, 0.1);
 
-        float px = aSize * uSizeScale * (200.0 / dist) * (1.0 + 0.85 * p);
+        float px = aSize * uSizeScale * (200.0 / dist) * (1.0 + 0.85 * p) * (0.72 + 0.28 * ai);
         gl_PointSize = clamp(px, 1.0, 46.0 * uSizeScale);
         gl_Position = projectionMatrix * mv;
 
@@ -747,7 +946,8 @@
             uniforms: {
               uTime: U.uTime,
               uProgress: U.uProgress,
-              uSizeScale: U.uSizeScale
+              uSizeScale: U.uSizeScale,
+              uAssemble: U.uAssemble
             },
             vertexShader: PARTICLE_VERT,
             fragmentShader: PARTICLE_FRAG,
@@ -791,12 +991,20 @@
           const col = new Float32Array(count * 3);
           const size = new Float32Array(count);
           const delay = new Float32Array(count);
+          const start = new Float32Array(count * 3);
+          const sv = new THREE.Vector3();
 
           for (let i = 0; i < count; i++) {
             const item = filler(i, count);
             pos[i * 3] = item.p[0];
             pos[i * 3 + 1] = item.p[1];
             pos[i * 3 + 2] = item.p[2];
+
+            /* 入场起点：屏幕四边之外（世界坐标） */
+            edgeStart(sv);
+            start[i * 3] = sv.x;
+            start[i * 3 + 1] = sv.y;
+            start[i * 3 + 2] = sv.z;
 
             const f = item.f || fogTarget();
             fog[i * 3] = f[0];
@@ -816,6 +1024,7 @@
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
           geo.setAttribute('aFog', new THREE.BufferAttribute(fog, 3));
           geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+          geo.setAttribute('aStart', new THREE.BufferAttribute(start, 3));
           geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
           geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
 
@@ -1002,7 +1211,7 @@
 
         /* ---------- 3.6b 由树底螺旋上升、汇聚到爱心的粒子流 ---------- */
 
-        (function buildStream() {
+        const streamPoints = (function buildStream() {
           const n = CFG.STREAM_COUNT;
           const pos = new Float32Array(n * 3);
           const colA = new Float32Array(n * 3);
@@ -1050,6 +1259,7 @@
               uTime: U.uTime,
               uProgress: U.uProgress,
               uSizeScale: U.uSizeScale,
+              uAssemble: U.uAssemble,
               uBaseY: { value: CFG.TREE_BASE_Y + 0.15 },
               uTreeH: { value: CFG.TREE_H },
               uTreeR: { value: CFG.TREE_R },
@@ -1059,6 +1269,7 @@
           uniform float uTime;
           uniform float uProgress;
           uniform float uSizeScale;
+          uniform float uAssemble;
           uniform float uBaseY;
           uniform float uTreeH;
           uniform float uTreeR;
@@ -1104,7 +1315,8 @@
             float fadeOut = 1.0 - smoothstep(0.70, 0.99, t);
             float twinkle = 0.6 + 0.4 * sin(uTime * 3.2 + aPhase * 55.0);
 
-            vAlpha = fadeIn * fadeOut * twinkle * (1.0 - uProgress * 0.92);
+            vAlpha = fadeIn * fadeOut * twinkle * (1.0 - uProgress * 0.92)
+                     * smoothstep(0.42, 0.92, uAssemble);
             vColor = mix(aColorA, aColorB, smoothstep(0.2, 1.0, t));
           }
         `,
@@ -1129,6 +1341,7 @@
           points.frustumCulled = false;
           points.renderOrder = 3;
           scene.add(points);
+          return points;
         })();
 
         /* ---------- 3.7 粒子礼物盒（环绕树身） ---------- */
@@ -1967,6 +2180,7 @@
         }
 
         function openNextGift() {
+          if (!intro.started) return;
           if (feature.active) {
             if (feature.phase === 'hold') closeGift();
             else if (feature.phase === 'back') feature.pending = true;
@@ -2467,6 +2681,7 @@
 
         /* 手动触发（空格 / 点击画面） */
         function manualToggle() {
+          if (!intro.started) return;
           if (!state.exploded) {
             explode('manual');
             if (cameraActive) state.autoCollapseAt = performance.now() + 8000;
@@ -2484,9 +2699,10 @@
         }
 
         window.addEventListener('keydown', (e) => {
-          if (e.code === 'Space') {
+          if (e.code === 'Space' || e.code === 'Enter') {
             e.preventDefault();
-            manualToggle();
+            if (!intro.started) startIntro();
+            else manualToggle();
           } else if (e.code === 'KeyF') {
             e.preventDefault();
             openNextGift();
@@ -2827,6 +3043,17 @@
 
           U.uTime.value = elapsed;
 
+          /* --- 入场：点开首页后，粒子从画面四边涌入并聚成圣诞树 --- */
+          if (intro.started && intro.t < 1) {
+            intro.t = Math.min(1, intro.t + dt / ASSEMBLE_TIME);
+            U.uAssemble.value = intro.t;
+          }
+          const assemble = U.uAssemble.value;
+          /* 饰物（灯球 / 礼盒 / 爱心柔光）在树基本成形后才浮现 */
+          const propIn = clamp((assemble - 0.55) / 0.4, 0, 1);
+          /* 树底的上升粒子流：树成形后才启动 */
+          streamPoints.visible = assemble > 0.35;
+
           /* --- 爆炸进度 --- */
           state.progress += (state.target - state.progress) * (1 - Math.exp(-dt * 3.6));
           if (Math.abs(state.target - state.progress) < 0.001) state.progress = state.target;
@@ -2864,7 +3091,7 @@
           heartGroup.scale.setScalar(heartScale);
           heartGroup.position.y = HEART_Y + Math.sin(elapsed * 0.9) * 0.06;
 
-          heartHalo.material.opacity = (0.34 + beat * 0.18) * Math.max(0, 1 - state.progress * 1.15);
+          heartHalo.material.opacity = (0.34 + beat * 0.18) * Math.max(0, 1 - state.progress * 1.15) * propIn;
 
           /* --- 礼物盒：始终沿原轨道环绕，被捏合选中时飞到屏幕中央 --- */
           updateFeature(dt);
@@ -2884,10 +3111,13 @@
 
             g.obj.rotation.y += dt * g.spin * (1 + g.flyEase * 1.6);
             g.obj.rotation.x += dt * g.spin * 0.45 * (1 - g.flyEase * 0.7);
+            g.obj.scale.setScalar(0.58 + 0.42 * propIn);
+            g.obj.visible = propIn > 0.02;
 
             if (g.aura) {
               g.aura.position.copy(g.obj.position);
-              g.aura.visible = true;
+              g.aura.visible = propIn > 0.02;
+              g.aura.scale.setScalar(0.6 + 0.4 * propIn);
             }
           }
 
@@ -2903,7 +3133,8 @@
             );
             o.obj.rotation.y += dt * 0.9;
             o.glow.material.opacity = 0.75 * Math.max(0, 1 - state.progress * 1.3);
-            o.obj.visible = state.progress < 0.9;
+            o.obj.scale.setScalar(0.35 + 0.65 * propIn);
+            o.obj.visible = state.progress < 0.9 && propIn > 0.02;
           }
 
           /* --- 照片卡：平时收在盒内，开盒时跟随盒子并在中央放大展示 --- */
@@ -2926,7 +3157,7 @@
             );
             c.mesh.quaternion.copy(camera.quaternion);
             c.mesh.rotateY(Math.sin(elapsed * 0.5 + c.phase) * 0.1);
-            c.mesh.scale.setScalar(0.3 + 0.86 * rv);
+            c.mesh.scale.setScalar((0.3 + 0.86 * rv) * propIn);
 
             const d = camera.position.distanceTo(c.mesh.position);
             const depth = clamp(1.12 - (d - 16) * 0.045, 0.55, 1.0);
@@ -2955,7 +3186,7 @@
           const handAlive = handState.present && (now - handState.lastSeen < 500);
           const palmOpen = handAlive && handState.open;
 
-          if (cameraActive) {
+          if (cameraActive && intro.started) {
             if (palmOpen) {
               handState.lastOpenAt = now;
               if (!state.exploded && now - state.lastTrigger > 1400) explode('hand');
@@ -3025,9 +3256,29 @@
           renderer.render(scene, camera);
         }
 
+        /* ---------- 3.17 首页：Merry Christmas → 点击开启 ---------- */
+
+        function startIntro() {
+          if (intro.started) return;
+          intro.started = true;
+          intro.t = 0;
+          U.uAssemble.value = 0;
+
+          introEl.classList.add('off');
+          uiEl.classList.add('ready');
+          setTimeout(() => { introEl.style.display = 'none'; }, 1050);
+
+          /* 手部识别等用户真正进入场景后再启动，避免一进页面就弹摄像头授权 */
+          initHands();
+        }
+
+        introBtn.addEventListener('click', startIntro);
+
         hideBoot();
         animate();
-        initHands();
+
+        /* 3D 就绪后浮现首页 */
+        setTimeout(() => introEl.classList.remove('off'), 200);
       })();
     })();
   </script>
