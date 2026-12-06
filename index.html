@@ -55,6 +55,11 @@
         radial-gradient(ellipse 80% 62% at 50% 56%, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .92) 100%),
         linear-gradient(180deg, rgba(3, 12, 10, .55) 0%, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 72%, rgba(2, 8, 10, .65) 100%);
       mix-blend-mode: multiply;
+      transition: opacity 1.2s ease;
+    }
+
+    body.finale-mode .vignette {
+      opacity: .16;
     }
 
     .grain {
@@ -79,6 +84,17 @@
       opacity: 1;
     }
 
+    .ui.finale .hint,
+    .ui.finale .cam {
+      animation: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .ui.finale .title p {
+      opacity: 0;
+    }
+
     /* 标题 */
     .title {
       position: absolute;
@@ -87,18 +103,59 @@
       animation: fadeUp 1.4s .3s both cubic-bezier(.22, 1, .36, 1);
     }
 
-    .title h1 {
+    .scene-title-wrap {
+      position: relative;
+      display: inline-block;
+      transform: skewX(-5deg) rotate(-1.2deg);
+      transform-origin: 50% 60%;
+    }
+
+    .title h1,
+    .scene-title-echo {
       margin: 0;
+      font-family: Georgia, "Times New Roman", "STKaiti", "KaiTi", "Songti SC", "STSong", "SimSun", serif;
+      font-style: italic;
       font-size: clamp(26px, 3.6vw, 46px);
-      font-weight: 600;
-      letter-spacing: .36em;
-      text-indent: .36em;
-      line-height: 1.05;
-      background: linear-gradient(100deg, #ffffff, #ffe6bd 42%, #9dffd6 92%);
+      font-weight: 400;
+      letter-spacing: .14em;
+      line-height: 1.16;
+      white-space: nowrap;
+    }
+
+    .title h1 {
+      background: linear-gradient(102deg, #fff 0%, #ffe6bb 12%, #ffb45a 30%, #fff6df 46%, #86ffd2 64%, #ffcf8f 82%, #fff 100%);
+      background-size: 260% 100%;
+      background-position: 40% 50%;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 0 20px rgba(255, 203, 145, .3));
+      text-shadow:
+        0 0 1px rgba(255, 252, 240, .85),
+        0 0 18px rgba(255, 206, 150, .35),
+        0 0 46px rgba(160, 255, 220, .22),
+        0 10px 26px rgba(0, 0, 0, .55);
+    }
+
+    .scene-title-echo {
+      position: absolute;
+      inset: 0;
+      color: transparent;
+      -webkit-text-stroke: .65px rgba(255, 238, 205, .36);
+      transform: translate(.014em, .034em);
+      pointer-events: none;
+      animation: echoPulse 6.5s ease-in-out infinite;
+    }
+
+    .scene-title-spark {
+      position: absolute;
+      top: -.15em;
+      right: -.45em;
+      font-size: clamp(9px, 1.1vw, 14px);
+      line-height: 1;
+      color: #fff8e6;
+      text-shadow: 0 0 14px rgba(255, 214, 150, .95), 0 0 34px rgba(160, 255, 220, .5);
+      pointer-events: none;
+      animation: sparkTwinkle 3.8s ease-in-out infinite;
     }
 
     .title .rule {
@@ -717,7 +774,11 @@
 
   <div class="ui">
     <div class="title">
-      <h1>圣诞快乐</h1>
+      <div class="scene-title-wrap">
+        <span class="scene-title-echo" aria-hidden="true">圣诞快乐</span>
+        <h1>圣诞快乐</h1>
+        <span class="scene-title-spark" aria-hidden="true">✦</span>
+      </div>
       <div class="rule"></div>
       <p>PARTICLE CHRISTMAS · HAND INTERACTIVE</p>
     </div>
@@ -790,6 +851,7 @@
        爱心 · 粒子圣诞树  —— 单文件 3D 互动场景
        ----------------------------------------------------------------------------
        【信件内容】在下方 LETTER_CONTENTS 中填写五个礼盒各自的正文。
+       最终大信纸的正文填写在 FINAL_LETTER_CONTENT 中。
        默认正文留空；微黄信纸、顶部礼物插画与信封均由代码绘制。
        想要稳定使用摄像头，请在本目录执行：
            python -m http.server 8000
@@ -809,6 +871,9 @@
         '', // 第四个礼盒的信
         ''  // 第五个礼盒的信
       ];
+
+      /* 最终大信纸的正文：在反引号之间填写，可直接换行；留空则显示空白信纸。 */
+      const FINAL_LETTER_CONTENT = ``;
 
       const CFG = {
         TREE_H: 9.2,
@@ -2221,7 +2286,78 @@
           ctx.restore();
         }
 
-        function makeLetterTexture(index) {
+        /* 最后一封信的折叠起伏：两道横折、一条较浅的纵折，辅以边缘小褶皱。
+           纹理明暗和纸张网格共用同一高度场，避免折痕看起来像印上去的线条。 */
+        function finalPaperRelief(u, v) {
+          const ridge = (distance, width) => Math.exp(-Math.pow(distance / width, 2));
+          let z = .003 * Math.sin(u * 8 + v * 5) + .002 * Math.cos(v * 13 - u * 3);
+          for (const fold of [.335, .668]) {
+            const d = v - fold - .0025 * Math.sin(u * 13) - .0006 * Math.sin(u * 39);
+            z -= .0062 * ridge(d, .007);
+            z += .003 * ridge(d + .018, .023);
+            z -= .001 * ridge(d - .032, .04);
+          }
+          const middle = u - .505 - .002 * Math.sin(v * 10);
+          z -= .0024 * ridge(middle, .009);
+          z += .0014 * ridge(middle + .021, .03);
+          // 斜向短褶皱集中在边缘，中央正文区域仍然平整、易读。
+          z += .0018 * ridge(v - .12 - u * .28, .012) * ridge(u - .08, .11);
+          z -= .0016 * ridge(v - .81 + u * .18, .014) * ridge(u - .12, .14);
+          z += .0017 * ridge(v - .18 + (u - 1) * .24, .010) * ridge(u - .92, .11);
+          z -= .0016 * ridge(v - .88 - (u - 1) * .30, .012) * ridge(u - .94, .10);
+          z += .0007 * Math.sin(u * 95 + v * 66) * ridge(u - .14, .12) * ridge(v - .2, .14);
+          z += .0006 * Math.sin(u * 83 - v * 71) * ridge(u - .87, .10) * ridge(v - .83, .12);
+          z += .009 * Math.pow(Math.abs(u - .5) * 2, 8) * (.6 + .4 * Math.sin(v * 11 + .7));
+          z += .008 * Math.pow(Math.abs(v - .5) * 2, 10) * (.5 + .5 * Math.cos(u * 9));
+          return z;
+        }
+
+        function drawFinalPaperSurface(ctx, w, h) {
+          const stride = w + 2;
+          const relief = new Float32Array(stride * (h + 2));
+          for (let y = 0; y < h + 2; y++) {
+            for (let x = 0; x < w + 2; x++) {
+              relief[y * stride + x] = finalPaperRelief((x - 1) / (w - 1), (y - 1) / (h - 1));
+            }
+          }
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const surface = cv.getContext('2d');
+          const pixels = surface.createImageData(w, h);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const at = (y + 1) * stride + x + 1;
+              const nx = -(relief[at + 1] - relief[at - 1]) * w * .5 * (4 / 3);
+              const ny = (relief[at + stride] - relief[at - stride]) * h * .5;
+              const normal = Math.sqrt(nx * nx + ny * ny + 1);
+              const light = (-.45 * nx + .60 * ny + .66) / normal;
+              const shade = 1 + (light - .66) * .36;
+              const u = x / w, v = y / h;
+              const edge = Math.pow(Math.abs(u - .5) * 2, 6) + Math.pow(Math.abs(v - .5) * 2, 8);
+              const cloud = Math.sin(u * 17 + Math.sin(v * 8)) * Math.cos(v * 21 - u * 7) * .8;
+              const grain = (Math.random() - .5) * 3.2;
+              const fiber = Math.sin(x * 2.1 + Math.sin(y * .08) * 2) * .5;
+              const warmth = edge * 2.8;
+              const i = (y * w + x) * 4;
+              pixels.data[i] = (246 - warmth + cloud) * shade + grain + fiber;
+              pixels.data[i + 1] = (238 - warmth * 1.5 + cloud) * shade + grain + fiber;
+              pixels.data[i + 2] = (216 - warmth * 2 + cloud) * shade + grain + fiber;
+              pixels.data[i + 3] = 255;
+            }
+          }
+          surface.putImageData(pixels, 0, 0);
+          ctx.drawImage(cv, 0, 0);
+          // 少量细长纸纤维，只有近看才可见，不影响文字辨认。
+          ctx.lineWidth = .45;
+          for (let i = 0; i < 1500; i++) {
+            const x = Math.random() * w, y = Math.random() * h;
+            ctx.strokeStyle = i % 2 ? 'rgba(120,95,58,.055)' : 'rgba(255,255,247,.23)';
+            ctx.beginPath(); ctx.moveTo(x, y);
+            ctx.lineTo(x + rand(-1, 1), y + rand(1.5, 5)); ctx.stroke();
+          }
+        }
+
+        function makeLetterTexture(index, text = LETTER_CONTENTS[index] || '', showGift = true) {
           return canvasTexture(LETTER_W, LETTER_H, (ctx, w, h) => {
             const paper = ctx.createLinearGradient(0, 0, w, h);
             paper.addColorStop(0, '#f7efd9');
@@ -2243,17 +2379,19 @@
             edge.addColorStop(1, 'rgba(155,113,47,.12)');
             ctx.fillStyle = edge;
             ctx.fillRect(0, 0, w, h);
-            drawLetterGift(ctx, index);
+            if (index === -1 && !showGift) drawFinalPaperSurface(ctx, w, h);
+            if (showGift) drawLetterGift(ctx, index);
 
-            /* 正文从插画下方开始排版；LETTER_CONTENTS 为空时整块留白。 */
+            /* 普通信件从插画下方排版；最终信纸从顶部排版。正文为空时留白。 */
             ctx.beginPath();
-            ctx.rect(78, 326, w - 156, h - 402);
+            const textTop = showGift ? 326 : 100;
+            ctx.rect(78, textTop, w - 156, h - textTop - 76);
             ctx.clip();
             ctx.fillStyle = '#5e4934';
             ctx.font = '30px "Songti SC", "STSong", "SimSun", serif';
             ctx.textBaseline = 'top';
-            let y = 336;
-            for (const paragraph of (LETTER_CONTENTS[index] || '').split('\n')) {
+            let y = textTop + 10;
+            for (const paragraph of text.split('\n')) {
               let line = '';
               for (const char of paragraph) {
                 if (line && ctx.measureText(line + char).width > w - 156) {
@@ -2402,6 +2540,7 @@
           gift: null,
           letter: null,
           returnLetter: null,
+          viewed: new Set(),
           next: 0,
           pending: false          /* 上一个盒子还在归位时又捏了一下 → 归位后立刻拆下一个 */
         };
@@ -2424,7 +2563,7 @@
         }
 
         function openNextGift() {
-          if (!intro.started) return;
+          if (!intro.started || finale.active) return;
           if (feature.active) {
             if (feature.phase === 'hold') closeGift();
             else if (feature.phase === 'back') feature.pending = true;
@@ -2509,6 +2648,7 @@
             if (feature.t >= 1) {
               feature.phase = 'hold';
               feature.t = 0;
+              feature.viewed.add(g);
             }
           } else if (feature.phase === 'hold') {
             feature.t += dt;
@@ -2543,14 +2683,293 @@
               feature.letter = null;
               feature.returnLetter = null;
 
-              /* 归位过程中又捏了一下：直接接着拆下一个，不进入静候期 */
-              if (feature.pending) {
+              /* 全部信件看完后优先进入结尾，排队的拆盒操作不再重开礼盒。 */
+              if (feature.viewed.size === gifts.length) {
+                feature.pending = false;
+                startFinale();
+              } else if (feature.pending) {
                 feature.pending = false;
                 openNextGift();
               } else {
                 /* 盒子刚合上：保护 3 秒，再恢复手势合拢，也可继续拆盒 */
                 giftGraceUntil = performance.now() + GIFT_GRACE_MS;
               }
+            }
+          }
+        }
+
+        /* ---------- 3.8c 结尾：原场景粒子 → 5 秒倒计时 → 最终大信纸 ---------- */
+
+        const finale = {
+          active: false, phase: 'idle', startedAt: 0, digit: 5,
+          gatherMs: 1600, countdownMs: 5000, paperMs: 2600,
+          points: null, paper: null, digits: null, paperTargets: null,
+          uniforms: null, frame: new THREE.Object3D(),
+          direction: new THREE.Vector3(), count: 0
+        };
+        const FINAL_PAPER_W = 5.4;
+        const FINAL_PAPER_H = 7.2;
+
+        function finalPaperPoint(u, v, out) {
+          const edgeX = Math.pow(Math.abs(u - .5) * 2, 10);
+          const edgeY = Math.pow(Math.abs(v - .5) * 2, 10);
+          return out.set(
+            (u - .5) * FINAL_PAPER_W + Math.sin(v * 19 + .8) * .012 * edgeX,
+            (.5 - v) * FINAL_PAPER_H + Math.sin(u * 17 + .3) * .012 * edgeY,
+            finalPaperRelief(u, v) * FINAL_PAPER_H
+          );
+        }
+
+        function makeFinalPaperGeometry() {
+          const geo = new THREE.PlaneGeometry(FINAL_PAPER_W, FINAL_PAPER_H, 64, 96);
+          const positions = geo.attributes.position;
+          const uv = geo.attributes.uv;
+          const point = new THREE.Vector3();
+          for (let i = 0; i < positions.count; i++) {
+            finalPaperPoint(uv.getX(i), 1 - uv.getY(i), point);
+            positions.setXYZ(i, point.x, point.y, point.z);
+          }
+          geo.computeVertexNormals();
+          return geo;
+        }
+
+        /* 从数字的实心字形内采样，所有场景粒子都会参与组成数字。 */
+        function sampleFinalDigit(digit, count) {
+          const cv = document.createElement('canvas');
+          cv.width = 256; cv.height = 320;
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 286px Georgia, "Times New Roman", serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+          const metrics = ctx.measureText(String(digit));
+          const baseline = (320 + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+          ctx.fillText(String(digit), 128, baseline);
+          const rgba = ctx.getImageData(0, 0, 256, 320).data;
+          const pixels = [];
+          for (let y = 0; y < 320; y += 2) {
+            for (let x = 0; x < 256; x += 2) {
+              if (rgba[(y * 256 + x) * 4 + 3] > 160) pixels.push([x, y]);
+            }
+          }
+          const target = new Float32Array(count * 3);
+          for (let i = 0; i < count; i++) {
+            const pixel = pixels[(Math.random() * pixels.length) | 0];
+            target[i * 3] = (pixel[0] + Math.random() * 2 - 128) * .020;
+            target[i * 3 + 1] = (160 - pixel[1] - Math.random() * 2) * .020;
+            target[i * 3 + 2] = rand(-.08, .08);
+          }
+          return target;
+        }
+
+        /* 在当前世界坐标中接住原有粒子，而不是凭空切换一组数字特效。 */
+        function captureFinalParticles() {
+          scene.updateMatrixWorld(true);
+          const sources = [];
+          scene.traverse(obj => { if (obj.isPoints) sources.push(obj); });
+          const count = sources.reduce((n, obj) => n + obj.geometry.attributes.position.count, 0);
+          const pos = new Float32Array(count * 3);
+          const colors = new Float32Array(count * 3);
+          const sizes = new Float32Array(count);
+          const alpha = new Float32Array(count);
+          const v = new THREE.Vector3();
+          const fog = new THREE.Vector3();
+          let cursor = 0;
+          for (const obj of sources) {
+            const a = obj.geometry.attributes;
+            const uniforms = obj.material.uniforms || {};
+            let visible = true;
+            for (let parent = obj; parent; parent = parent.parent) visible = visible && parent.visible;
+            for (let i = 0; i < a.position.count; i++, cursor++) {
+              v.fromBufferAttribute(a.position, i);
+              let opacity = visible ? obj.material.opacity : 0;
+              if (a.aFog) {
+                const burst = uniforms.uBurst ? uniforms.uBurst.value : state.progress;
+                const p = clamp(burst * 1.45 - a.aDelay.getX(i) * .45, 0, 1);
+                const e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+                v.lerp(fog.fromBufferAttribute(a.aFog, i), e);
+                const swirl = Math.sin(e * Math.PI) * 1.45;
+                v.x += Math.sin(elapsed * .9 + a.aDelay.getX(i) * 6.283) * swirl;
+                v.y += Math.cos(elapsed * 1.05 + a.aDelay.getX(i) * 5.1) * swirl;
+                v.z += Math.sin(elapsed * .75 + a.aDelay.getX(i) * 4.3) * swirl;
+                if (uniforms.uBurst) opacity *= 1 - clamp((burst - .3) / .48, 0, 1);
+              } else if (a.aBirth) {
+                const age = elapsed - a.aBirth.getX(i);
+                const life = a.aLife.getX(i);
+                opacity *= age >= 0 && age < life ? Math.pow(1 - age / life, 1.5) : 0;
+                if (opacity) {
+                  const damping = (1 - Math.exp(-1.7 * age)) / 1.7;
+                  v.x += a.aVel.getX(i) * damping;
+                  v.y += a.aVel.getY(i) * damping - 1.5 * age * age;
+                  v.z += a.aVel.getZ(i) * damping;
+                }
+              } else if (a.aSway) {
+                const phase = a.aPhase.getX(i);
+                v.x += Math.sin(elapsed * .55 + phase * 6.283) * a.aSway.getX(i);
+                v.y = ((v.y - elapsed * a.aSpeed.getX(i)) % 34 + 34) % 34 - 4.5;
+                v.z += Math.cos(elapsed * .42 + phase * 5.1) * a.aSway.getX(i) * .85;
+              } else if (a.aAngle && a.aRadius) {
+                const phase = a.aPhase.getX(i);
+                const angle = a.aAngle.getX(i) + elapsed * (a.aSpeed ? a.aSpeed.getX(i) : .4);
+                const radius = a.aRadius.getX(i);
+                v.set(Math.cos(angle) * radius,
+                  a.aY ? a.aY.getX(i) + Math.sin(elapsed * 1.4 + phase * 6.283) * .07 : a.aY0.getX(i),
+                  Math.sin(angle) * radius);
+                if (a.aRise) opacity *= 1 - state.progress * .9;
+              } else if (obj === streamPoints) {
+                // 树爆散时这股流已经淡出，保持透明接入结尾即可。
+                opacity *= 1 - state.progress;
+              }
+              v.applyMatrix4(obj.matrixWorld);
+              v.toArray(pos, cursor * 3);
+              const color = a.aColor || a.color || a.aColorA;
+              colors[cursor * 3] = color ? color.getX(i) : 1;
+              colors[cursor * 3 + 1] = color ? color.getY(i) : .85;
+              colors[cursor * 3 + 2] = color ? color.getZ(i) : .6;
+              sizes[cursor] = a.aSize ? a.aSize.getX(i) : .09;
+              alpha[cursor] = opacity;
+            }
+            obj.visible = false;
+          }
+          return { count, pos, colors, sizes, alpha };
+        }
+
+        function setFinalTargets(from, to) {
+          const attrs = finale.points.geometry.attributes;
+          attrs.aFrom.array.set(from); attrs.aTo.array.set(to);
+          attrs.aFrom.needsUpdate = true; attrs.aTo.needsUpdate = true;
+        }
+
+        function startFinale() {
+          if (finale.active) return;
+          finale.active = true;
+          finale.phase = 'gather';
+          feature.pending = false;
+          giftGraceUntil = 0;
+          state.autoCollapseAt = 0;
+          state.shake = 0;
+          uiEl.classList.add('finale');
+          document.body.classList.add('finale-mode');
+          const snapshot = captureFinalParticles();
+          finale.count = snapshot.count;
+          finale.digits = {};
+          for (let i = 1; i <= 5; i++) finale.digits[i] = sampleFinalDigit(i, snapshot.count);
+          finale.paperTargets = new Float32Array(snapshot.count * 3);
+          const paperPoint = new THREE.Vector3();
+          for (let i = 0; i < snapshot.count; i++) {
+            finalPaperPoint(Math.random(), Math.random(), paperPoint).toArray(finale.paperTargets, i * 3);
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(snapshot.pos, 3));
+          geo.setAttribute('aColor', new THREE.BufferAttribute(snapshot.colors, 3));
+          geo.setAttribute('aSize', new THREE.BufferAttribute(snapshot.sizes, 1));
+          geo.setAttribute('aAlpha', new THREE.BufferAttribute(snapshot.alpha, 1));
+          geo.setAttribute('aFrom', new THREE.BufferAttribute(finale.digits[5].slice(), 3));
+          geo.setAttribute('aTo', new THREE.BufferAttribute(finale.digits[5].slice(), 3));
+          finale.uniforms = {
+            uTime: U.uTime, uSizeScale: U.uSizeScale,
+            uFrame: { value: new THREE.Matrix4() },
+            uGather: { value: 0 }, uMorph: { value: 1 },
+            uPaper: { value: 0 }, uSolid: { value: 0 }
+          };
+          const mat = new THREE.ShaderMaterial({
+            uniforms: finale.uniforms,
+            vertexShader: `
+              uniform float uTime, uSizeScale, uGather, uMorph, uPaper, uSolid;
+              uniform mat4 uFrame;
+              attribute vec3 aColor, aFrom, aTo;
+              attribute float aSize, aAlpha;
+              varying vec3 vColor;
+              varying float vAlpha;
+              void main() {
+                vec3 local = mix(aFrom, aTo, uMorph);
+                float bend = sin(uMorph * 3.14159) * .2;
+                local.x += sin(aTo.y * 4.0 + aFrom.x * 3.0) * bend;
+                local.y += cos(aTo.x * 4.0 + aFrom.y * 3.0) * bend;
+                vec3 target = (uFrame * vec4(local, 1.0)).xyz;
+                vec3 world = mix(position, target, uGather);
+                world.y += sin(uGather * 3.14159) * sin(position.x * .7 + position.z) * 1.5;
+                vec4 mv = viewMatrix * vec4(world, 1.0);
+                gl_Position = projectionMatrix * mv;
+                float size = mix(aSize, .085, uGather) * mix(1.0, .8, uPaper);
+                gl_PointSize = clamp(size * uSizeScale * 200.0 / max(-mv.z, .1), 1.0, 32.0);
+                vec3 gold = mix(vec3(1.0, .70, .35), vec3(1.0, .94, .76), .35 + .25 * sin(aTo.x * 5.0));
+                vColor = mix(aColor, mix(gold, vec3(.96, .88, .68), uPaper), uGather);
+                vAlpha = mix(aAlpha, .68, uGather) * (1.0 - uSolid);
+              }
+            `,
+            fragmentShader: `
+              varying vec3 vColor;
+              varying float vAlpha;
+              void main() {
+                vec2 uv = gl_PointCoord - .5;
+                float d = dot(uv, uv);
+                if (d > .25) discard;
+                float glow = pow(1.0 - d * 4.0, 1.5);
+                gl_FragColor = vec4(vColor, glow * vAlpha);
+              }
+            `,
+            transparent: true, depthWrite: false, depthTest: false,
+            blending: THREE.AdditiveBlending
+          });
+          finale.points = new THREE.Points(geo, mat);
+          finale.points.frustumCulled = false;
+          finale.points.renderOrder = 9;
+          scene.add(finale.points);
+          finale.paper = new THREE.Mesh(makeFinalPaperGeometry(),
+            letterMaterial(makeLetterTexture(-1, FINAL_LETTER_CONTENT, false)));
+          finale.paper.material.opacity = 0;
+          finale.paper.material.depthTest = false;
+          finale.paper.renderOrder = 8;
+          finale.paper.visible = false;
+          scene.add(finale.paper);
+          // 采样与建模完成后开始计时，倒计时始终完整显示五秒。
+          finale.startedAt = performance.now();
+        }
+
+        function updateFinale(now) {
+          if (!finale.active) return;
+          const elapsedMs = Math.max(0, now - finale.startedAt);
+          const u = finale.uniforms;
+          const ease = x => x * x * (3 - 2 * x);
+          camera.getWorldDirection(finale.direction);
+          finale.frame.position.copy(camera.position).addScaledVector(finale.direction, 12);
+          finale.frame.quaternion.copy(camera.quaternion);
+          const viewHeight = 2 * Math.tan(camera.fov * Math.PI / 360) * 12;
+          const fit = Math.min(viewHeight * .76 / FINAL_PAPER_H, viewHeight * camera.aspect * .86 / FINAL_PAPER_W);
+          finale.frame.scale.setScalar(fit);
+          finale.frame.updateMatrixWorld(true);
+          u.uFrame.value.copy(finale.frame.matrixWorld);
+          finale.paper.position.copy(finale.frame.position);
+          finale.paper.quaternion.copy(finale.frame.quaternion);
+          finale.paper.scale.copy(finale.frame.scale);
+          if (elapsedMs < finale.gatherMs) {
+            u.uGather.value = ease(elapsedMs / finale.gatherMs);
+          } else if (elapsedMs < finale.gatherMs + finale.countdownMs) {
+            finale.phase = 'countdown';
+            u.uGather.value = 1;
+            const tick = (elapsedMs - finale.gatherMs) / 1000;
+            const digit = Math.max(1, 5 - Math.floor(tick));
+            if (digit !== finale.digit) {
+              setFinalTargets(finale.digits[finale.digit], finale.digits[digit]);
+              finale.digit = digit;
+            }
+            u.uMorph.value = digit === 5 ? 1 : ease(clamp((tick % 1) / .22, 0, 1));
+          } else {
+            if (finale.phase !== 'paper' && finale.phase !== 'done') {
+              setFinalTargets(finale.digits[1], finale.paperTargets);
+              finale.phase = 'paper';
+              u.uGather.value = 1;
+            }
+            const t = clamp((elapsedMs - finale.gatherMs - finale.countdownMs) / finale.paperMs, 0, 1);
+            u.uMorph.value = ease(t);
+            u.uPaper.value = ease(t);
+            const solid = ease(clamp((t - .6) / .4, 0, 1));
+            u.uSolid.value = solid;
+            finale.paper.visible = solid > 0;
+            finale.paper.material.opacity = solid;
+            if (t >= 1) {
+              finale.phase = 'done';
+              finale.points.visible = false;
             }
           }
         }
@@ -2933,7 +3352,7 @@
         const pillHand = $('#pillHand');
 
         function explode(reason) {
-          if (state.exploded) return;
+          if (state.exploded || finale.active) return;
           state.exploded = true;
           state.target = 1;
           state.lastTrigger = performance.now();
@@ -2950,7 +3369,7 @@
         }
 
         function collapse(fromUser) {
-          if (!state.exploded) return;
+          if (!state.exploded || finale.active) return;
 
           /* 礼盒还开着（飞入 / 炸开 / 展示 / 返回中）：圣诞树必须保持炸开，不能合拢 */
           if (feature.active) {
@@ -2969,7 +3388,7 @@
 
         /* 手动触发（空格 / 点击画面） */
         function manualToggle() {
-          if (!intro.started) return;
+          if (!intro.started || finale.active) return;
           if (!state.exploded) {
             explode('manual');
             if (cameraActive) state.autoCollapseAt = performance.now() + 8000;
@@ -3260,6 +3679,7 @@
         let targetYaw = 0, targetPitch = 0;
 
         canvas.addEventListener('pointerdown', (e) => {
+          if (finale.active) return;
           drag = true;
           dragged = false;
           pointerStart.x = e.clientX;
@@ -3342,7 +3762,7 @@
           const auraIn = clamp((assemble - 0.86) / 0.14, 0, 1);   /* 礼盒光晕 */
           const letterIn = clamp((assemble - 0.9) / 0.1, 0, 1);   /* 信件 */
           /* 树底的上升粒子流：树成形后启动 */
-          streamPoints.visible = assemble > 0.55;
+          streamPoints.visible = assemble > 0.55 && !finale.active;
 
           /* --- 爆炸进度 --- */
           state.progress += (state.target - state.progress) * (1 - Math.exp(-dt * 3.6));
@@ -3361,12 +3781,14 @@
           const shakeX = (Math.random() - 0.5) * state.shake * 0.6;
           const shakeY = (Math.random() - 0.5) * state.shake * 0.6;
 
-          camera.position.set(
-            Math.sin(yaw) * dist + shakeX,
-            camY + shakeY,
-            Math.cos(yaw) * dist
-          );
-          camera.lookAt(0, 4.15 + state.progress * 0.6, 0);
+          if (!finale.active) {
+            camera.position.set(
+              Math.sin(yaw) * dist + shakeX,
+              camY + shakeY,
+              Math.cos(yaw) * dist
+            );
+            camera.lookAt(0, 4.15 + state.progress * 0.6, 0);
+          }
 
           /* --- 树体缓慢自转 --- */
           treeGroup.rotation.y += dt * 0.055;
@@ -3406,7 +3828,7 @@
 
             if (g.aura) {
               g.aura.position.copy(g.obj.position);
-              g.aura.visible = auraIn > 0.02;
+              g.aura.visible = auraIn > 0.02 && !finale.active;
               g.aura.scale.setScalar(0.55 + 0.45 * auraIn);
             }
           }
@@ -3424,7 +3846,7 @@
             o.obj.rotation.y += dt * 0.9;
             o.glow.material.opacity = 0.75 * Math.max(0, 1 - state.progress * 1.3);
             o.obj.scale.setScalar(0.35 + 0.65 * propIn);
-            o.obj.visible = state.progress < 0.9 && propIn > 0.02;
+            o.obj.visible = state.progress < 0.9 && propIn > 0.02 && !finale.active;
           }
 
           /* --- 信件：随礼盒来到中央，自动翻开信封并抽出信纸 --- */
@@ -3463,7 +3885,7 @@
           }
 
           /* --- 背景烟花（位置与衰减全在 GPU 演算） --- */
-          if (elapsed > nextFirework) {
+          if (!finale.active && elapsed > nextFirework) {
             spawnFirework(Math.random() < 0.34);
             if (Math.random() < 0.4) setTimeout(() => spawnFirework(false), 180);
             nextFirework = elapsed + rand(0.6, 1.3);
@@ -3471,10 +3893,11 @@
 
           /* --- 手部判定 --- */
           const now = performance.now();
+          updateFinale(now);
           const handAlive = handState.present && (now - handState.lastSeen < 500);
           const palmOpen = handAlive && handState.open;
 
-          if (cameraActive && intro.started) {
+          if (cameraActive && intro.started && !finale.active) {
             if (palmOpen) {
               handState.lastOpenAt = now;
               if (!state.exploded && now - state.lastTrigger > 1400) explode('hand');
@@ -3491,7 +3914,10 @@
           }
 
           /* --- HUD --- */
-          if (cameraActive) {
+          if (finale.active) {
+            setTxt(stHand, 'hand', '礼物 · 全部查看完成');
+            pillHand.classList.remove('hot');
+          } else if (cameraActive) {
             if (!handAlive) {
               setTxt(stHand, 'hand', '手部 · 未检测');
               pillHand.classList.remove('hot');
@@ -3512,7 +3938,12 @@
           }
 
           let sceneTxt;
-          if (feature.active) {
+          if (finale.active) {
+            if (finale.phase === 'gather') sceneTxt = '礼物已全部查看 · 星光汇聚';
+            else if (finale.phase === 'countdown') sceneTxt = '最后一封信 · ' + finale.digit;
+            else if (finale.phase === 'paper') sceneTxt = '星光成笺';
+            else sceneTxt = '最后一封信';
+          } else if (feature.active) {
             const letterStatus = {
               fly: '礼盒飞入中央', burst: '礼盒拆开 · 信件浮现',
               envelope: '信封轻启', letter: '信纸缓缓抽出',
