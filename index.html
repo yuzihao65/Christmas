@@ -346,26 +346,122 @@
       animation: fadeUp 1.4s .15s both cubic-bezier(.22, 1, .36, 1);
     }
 
+    /* 手写体观感：整体斜切 + 流光渐变 + 多层光晕，不改字体只改样式 */
+    .intro-title-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transform: skewX(-5deg) rotate(-1.2deg);
+      transform-origin: 50% 60%;
+    }
+
     .intro-title {
       margin: 0;
       font-family: Georgia, "Times New Roman", "Songti SC", "STSong", serif;
+      font-style: italic;
       font-weight: 400;
       font-size: clamp(34px, 8.6vw, 118px);
-      line-height: 1.06;
-      letter-spacing: .035em;
+      line-height: 1.08;
+      letter-spacing: -.005em;
       white-space: nowrap;
-      background: linear-gradient(102deg, #ffffff 2%, #ffe9c8 30%, #ffc97e 52%, #a9ffd9 84%);
+      background-image: linear-gradient(102deg,
+          #ffffff 0%,
+          #ffe6bb 12%,
+          #ffb45a 30%,
+          #fff6df 46%,
+          #86ffd2 64%,
+          #ffcf8f 82%,
+          #ffffff 100%);
+      background-size: 260% 100%;
+      background-position: 40% 50%;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 0 34px rgba(255, 196, 138, .34)) drop-shadow(0 0 80px rgba(140, 255, 210, .16));
+      /* 文字阴影在透明填充下只留下光晕，形成柔和的描边感 */
+      text-shadow:
+        0 0 1px rgba(255, 252, 240, .85),
+        0 0 18px rgba(255, 206, 150, .35),
+        0 0 46px rgba(160, 255, 220, .22),
+        0 10px 26px rgba(0, 0, 0, .55);
       animation: introTitle 2.1s .1s both cubic-bezier(.22, 1, .36, 1);
     }
 
-    .intro-rule {
-      width: clamp(90px, 13vw, 190px);
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(255, 214, 158, .75), rgba(139, 255, 208, .35), transparent);
+    /* 描边"回声"层：给渐变字镶一圈细光边，靠偏移做出手写海报的错位感 */
+    .intro-echo {
+      position: absolute;
+      left: 0;
+      top: 0;
+      margin: 0;
+      font-family: Georgia, "Times New Roman", "Songti SC", "STSong", serif;
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(34px, 8.6vw, 118px);
+      line-height: 1.08;
+      letter-spacing: -.005em;
+      white-space: nowrap;
+      color: transparent;
+      -webkit-text-stroke: 1.1px rgba(255, 238, 205, .36);
+      transform: translate(.014em, .034em);
+      pointer-events: none;
+      animation: echoPulse 6.5s ease-in-out infinite;
+    }
+
+    .intro-spark {
+      position: absolute;
+      color: #fff8e6;
+      line-height: 1;
+      pointer-events: none;
+      text-shadow: 0 0 14px rgba(255, 214, 150, .95), 0 0 34px rgba(160, 255, 220, .5);
+      animation: sparkTwinkle 3.8s ease-in-out infinite;
+    }
+
+    .intro-spark.s1 {
+      top: -.04em;
+      right: -.34em;
+      font-size: .3em;
+    }
+
+    .intro-spark.s2 {
+      left: -.38em;
+      bottom: .04em;
+      font-size: .2em;
+      animation-delay: 1.5s;
+    }
+
+    @keyframes echoPulse {
+      0%,
+      100% {
+        opacity: .55;
+      }
+
+      50% {
+        opacity: 1;
+      }
+    }
+
+    @keyframes sparkTwinkle {
+      0%,
+      100% {
+        opacity: .25;
+        transform: scale(.7) rotate(0deg);
+      }
+
+      45% {
+        opacity: 1;
+        transform: scale(1) rotate(18deg);
+      }
+
+      70% {
+        opacity: .5;
+        transform: scale(.85) rotate(30deg);
+      }
+    }
+
+    /* 手绘感的波浪下划线 */
+    .intro-swash {
+      width: clamp(110px, 16vw, 240px);
+      height: auto;
       animation: fadeUp 1.4s .45s both cubic-bezier(.22, 1, .36, 1);
     }
 
@@ -595,6 +691,12 @@
       .title p {
         display: none;
       }
+
+      /* 窄屏时标题按宽度缩放，避免 "Merry Christmas" 溢出 */
+      .intro-title,
+      .intro-echo {
+        font-size: clamp(22px, 7.2vw, 58px);
+      }
     }
 
     @media (prefers-reduced-motion:reduce) {
@@ -639,7 +741,7 @@
     <div class="hint">
       <b>✋ 五指张开</b> → 圣诞树炸成粒子雾团<br />
       <b>🤏 拇指食指捏合</b> → <span class="hint-hl">树炸开后礼盒才飞入中央拆开</span><br />
-      拆完一个礼盒 → <span class="hint-hl">3 秒内可接着拆下一个</span>，超时或主动合拢才聚拢<br />
+      拆完一个礼盒 → <span class="hint-hl">3 秒后可用收拢手势聚拢</span>，也可继续拆下一个<br />
       <span style="opacity:.7"><kbd>空格</kbd> 炸开 / 合拢 · <kbd>F</kbd> 拆盒 · 点击画面也可炸开</span>
     </div>
     <div class="toast" id="toast"></div>
@@ -647,8 +749,24 @@
 
   <div class="intro off" id="intro">
     <p class="intro-kicker">PARTICLE CHRISTMAS · 2026</p>
-    <h1 class="intro-title">Merry Christmas</h1>
-    <div class="intro-rule"></div>
+    <div class="intro-title-wrap">
+      <span class="intro-echo" aria-hidden="true">Merry Christmas</span>
+      <h1 class="intro-title" aria-label="Merry Christmas">Merry Christmas</h1>
+      <span class="intro-spark s1">✦</span>
+      <span class="intro-spark s2">✦</span>
+    </div>
+    <svg class="intro-swash" viewBox="0 0 240 16" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="swashGrad" x1="0" y1="0" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="rgba(255,214,158,0)" />
+          <stop offset="0.35" stop-color="rgba(255,206,140,1)" />
+          <stop offset="0.68" stop-color="rgba(139,255,208,.8)" />
+          <stop offset="1" stop-color="rgba(139,255,208,0)" />
+        </linearGradient>
+      </defs>
+      <path d="M3 10.5C60 2.5 180 2.5 237 9.5" stroke="url(#swashGrad)" stroke-width="1.9" stroke-linecap="round" />
+      <path d="M28 14C82 8 158 8 212 13" stroke="url(#swashGrad)" stroke-width=".8" stroke-linecap="round" opacity=".5" />
+    </svg>
     <button class="intro-btn" id="introBtn" type="button">点击打开属于你的圣诞</button>
     <p class="intro-note">建议允许摄像头，用手势唤醒这片雪夜</p>
   </div>
@@ -668,13 +786,9 @@
     /* ============================================================================
        爱心 · 粒子圣诞树  —— 单文件 3D 互动场景
        ----------------------------------------------------------------------------
-       【照片占位符】把照片放到本文件同目录的 photos/ 文件夹下，文件名与下面
-       PHOTO_PATHS 完全一致即可自动替换金色虚线占位卡。
-       建议尺寸 3:4（例如 900×1200），JPG/PNG 均可。
-    
-       ⚠️ 直接双击用 file:// 打开时，浏览器出于安全限制禁止读取本地图片作为
-       WebGL 纹理，卡片会保持「照片占位」样式 —— 这是预期行为。
-       想要显示真实照片 / 稳定使用摄像头，请在本目录执行：
+       【信件内容】在下方 LETTER_CONTENTS 中填写五个礼盒各自的正文。
+       默认正文留空；微黄信纸、顶部礼物插画与信封均由代码绘制。
+       想要稳定使用摄像头，请在本目录执行：
            python -m http.server 8000
        然后浏览器访问 http://localhost:8000
        ========================================================================== */
@@ -684,12 +798,13 @@
 
       /* ======================= 1. 配置区 ======================= */
 
-      const PHOTO_PATHS = [
-        'photos/gift-01.jpg',
-        'photos/gift-02.jpg',
-        'photos/gift-03.jpg',
-        'photos/gift-04.jpg',
-        'photos/gift-05.jpg'
+      /* 按礼盒顺序填写正文；换行可使用 \n，也可改用反引号编写多行文字。 */
+      const LETTER_CONTENTS = [
+        '', // 第一个礼盒的信
+        '', // 第二个礼盒的信
+        '', // 第三个礼盒的信
+        '', // 第四个礼盒的信
+        ''  // 第五个礼盒的信
       ];
 
       const CFG = {
@@ -821,8 +936,11 @@
           uTime: { value: 0 },
           uProgress: { value: 0 },
           uSizeScale: { value: 1 },
-          /* 入场进度：0 = 粒子散在画面四边之外，1 = 完全聚成圣诞树 */
-          uAssemble: { value: 0 }
+          /* 入场进度：0 = 粒子还在画面之外的水流里，1 = 完全聚成圣诞树 */
+          uAssemble: { value: 0 },
+          /* 树底环绕的半径与高度：水流先绕底部转几圈，再由下而上升起 */
+          uSwirlR: { value: 3.9 },
+          uSwirlY: { value: CFG.TREE_BASE_Y + 0.9 }
         };
 
         /* 首页状态：点击按钮后 started = true，粒子开始从四周涌入 */
@@ -833,8 +951,8 @@
         const introEl = $('#intro');
         const introBtn = $('#introBtn');
         const uiEl = $('.ui');
-        /* 粒子从画面四边汇聚成树的总时长（秒）—— 想更慢就调大 */
-        const ASSEMBLE_TIME = 4.8;
+        /* 粒子流汇聚成树的总时长（秒）—— 想更慢就调大 */
+        const ASSEMBLE_TIME = 7.2;
 
         /* 计算入场起点的参考相机：与首帧相机位姿一致，保证起点落在画面之外 */
         const introCam = new THREE.PerspectiveCamera(52, 1, 0.1, 400);
@@ -844,20 +962,16 @@
 
         const _edgeV = new THREE.Vector3();
 
-        /* 在屏幕四条边上取一点，再向外推一段，得到「画面之外」的世界坐标 */
-        function edgeStart(out) {
-          const aspect = Math.max(0.55, window.innerWidth / Math.max(1, window.innerHeight));
+        /* 粒子流的起点：所有粒子都从画面左侧同一个"出水口"涌出，形成一道细流 */
+        function flowStart(out) {
+          const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
           const tanY = Math.tan((52 * Math.PI / 180) * 0.5);
-          const d = rand(7, 15.5);
-          const side = (Math.random() * 4) | 0;
-          let nx = 0, ny = 0;
-          if (side === 0) { nx = -1; ny = rand(-1.05, 1.05); }
-          else if (side === 1) { nx = 1; ny = rand(-1.05, 1.05); }
-          else if (side === 2) { nx = rand(-1.05, 1.05); ny = -1; }
-          else { nx = rand(-1.05, 1.05); ny = 1; }
-          const m = rand(1.08, 1.9);
-          const x = nx * m * tanY * aspect * d;
-          const y = ny * m * tanY * d;
+          const d = rand(7, 10.5);
+          /* 保证在任何画幅下都落在画面左侧之外（摄像机有轻微摆动，多推一段更稳） */
+          const nx = -(2.4 + rand(0, 0.8));
+          const ny = rand(-0.2, 0.2) + 0.06;          /* 更细的一束"水柱" */
+          const x = nx * tanY * aspect * d;
+          const y = ny * tanY * d;
           return out.set(x, y, -d).applyMatrix4(introCam.matrixWorld);
         }
 
@@ -868,6 +982,8 @@
       uniform float uProgress;
       uniform float uSizeScale;
       uniform float uAssemble;
+      uniform float uSwirlR;
+      uniform float uSwirlY;
 
       attribute vec3 aFog;
       attribute vec3 aColor;
@@ -905,24 +1021,59 @@
         pos.y += cos(uTime * 1.05 + aDelay * 5.100) * swirl;
         pos.z += sin(uTime * 0.75 + aDelay * 4.300) * swirl;
 
-        /* 入场：每颗粒子从画面四边之外飞向自己的最终位置（世界坐标混合，兼容分组变换） */
-        float ai = clamp((uAssemble - aDelay * 0.2) / 0.8, 0.0, 1.0);
-        ai = easeInOut(ai);
+        /* ---- 入场：一道从同一侧涌出的白色细流 → 绕树底转几圈 → 由下而上成形 ---- */
+        /* 大错峰：粒子陆续进入水流，任意时刻都能看到一条从起点流向树心的"水流" */
         vec3 worldFinal = (modelMatrix * vec4(pos, 1.0)).xyz;
-        vec3 worldPos = mix(aStart, worldFinal, ai);
+        /* 目标越高越晚入场 → 整棵树自下而上长出来 */
+        float hf = clamp((worldFinal.y - uSwirlY) / 9.0, 0.0, 1.0);
+        float ai = clamp((uAssemble - (aDelay * 0.22 + hf * 0.30)) / 0.46, 0.0, 1.0);
+
+        float flyT  = smoothstep(0.00, 0.20, ai);              /* 出水口 → 树底 */
+        float spinT = clamp((ai - 0.18) / 0.44, 0.0, 1.0);     /* 绕着树底转两圈 */
+        float riseT = smoothstep(0.58, 1.0, ai);               /* 由下而上 → 归位 */
+
+        float h1 = fract(aDelay * 137.13);
+        float h2 = fract(aDelay * 61.79);
+        float ringR = uSwirlR * (0.88 + 0.24 * h1);
+        float ringY = uSwirlY + h2 * 0.9;
+
+        /* 环绕点：半径/高度从"树底圈"逐步过渡到自己的目标半径/高度 */
+        float targetR = length(worldFinal.xz);
+        float orbR = mix(ringR, targetR, riseT);
+        float orbY = mix(ringY, worldFinal.y, riseT * 0.98);
+        /* 底部绕 2 圈多一点，升起时再补半圈，形成螺旋上升 */
+        float ang = aDelay * 6.28318 + uTime * 0.5 + spinT * 11.0 + riseT * 2.6;
+        vec3 orbitPos = vec3(cos(ang) * orbR, orbY, sin(ang) * orbR);
+
+        /* 涌入段：从出水口沿一条弯向树底的曲线飞过来 */
+        vec3 flowB = vec3(
+          mix(aStart.x, cos(ang) * ringR, 0.65),
+          ringY + 0.9,
+          mix(aStart.z, sin(ang) * ringR, 0.65)
+        );
+        vec3 entryPos = mix(mix(aStart, flowB, flyT), mix(flowB, orbitPos, flyT), flyT);
+
+        /* 沿程起伏，像水流经过；两端收敛为零 */
+        float ripple = sin(flyT * 9.0 + aDelay * 6.283 + uTime * 2.0) * sin(flyT * 3.14159265);
+        entryPos.y += ripple * 0.4;
+
+        vec3 worldPos = mix(entryPos, worldFinal, riseT);
+
+        float settle = smoothstep(0.72, 1.0, ai);
 
         vec4 mv = viewMatrix * vec4(worldPos, 1.0);
         float dist = max(-mv.z, 0.1);
 
-        float px = aSize * uSizeScale * (200.0 / dist) * (1.0 + 0.85 * p) * (0.72 + 0.28 * ai);
+        float px = aSize * uSizeScale * (200.0 / dist) * (1.0 + 0.85 * p) * (0.74 + 0.26 * settle);
         gl_PointSize = clamp(px, 1.0, 46.0 * uSizeScale);
         gl_Position = projectionMatrix * mv;
 
         float depthFade = smoothstep(130.0, 58.0, dist);
         float twinkle = 0.70 + 0.30 * sin(uTime * 2.2 + aDelay * 40.0);
 
-        vAlpha = twinkle * depthFade * (1.0 - 0.22 * p);
-        vColor = aColor;
+        vAlpha = twinkle * depthFade * (1.0 - 0.22 * p) * (0.52 + 0.48 * settle);
+        /* 流动时以白色调为主，落位后恢复各自的颜色 */
+        vColor = mix(vec3(0.86, 0.93, 1.0), aColor, settle);
       }
     `;
 
@@ -947,7 +1098,9 @@
               uTime: U.uTime,
               uProgress: U.uProgress,
               uSizeScale: U.uSizeScale,
-              uAssemble: U.uAssemble
+              uAssemble: U.uAssemble,
+              uSwirlR: U.uSwirlR,
+              uSwirlY: U.uSwirlY
             },
             vertexShader: PARTICLE_VERT,
             fragmentShader: PARTICLE_FRAG,
@@ -1000,8 +1153,8 @@
             pos[i * 3 + 1] = item.p[1];
             pos[i * 3 + 2] = item.p[2];
 
-            /* 入场起点：屏幕四边之外（世界坐标） */
-            edgeStart(sv);
+            /* 入场起点：画面左侧的水流里（世界坐标） */
+            flowStart(sv);
             start[i * 3] = sv.x;
             start[i * 3 + 1] = sv.y;
             start[i * 3 + 2] = sv.z;
@@ -1385,7 +1538,7 @@
           return list;
         }
 
-        /* 不透明粒子材质：写深度 + 普通混合，能真正挡住盒内的照片
+        /* 不透明粒子材质：写深度 + 普通混合，能真正挡住盒内的信件
            uBurst 由每颗礼盒独立驱动（只有圣诞树炸开、捏合拆盒时才炸）
            礼盒一旦拆开，圣诞树会被锁在炸开状态，直到盒子合回去 */
         function giftMaterial(burst) {
@@ -1393,15 +1546,22 @@
             uniforms: {
               uTime: U.uTime,
               uBurst: burst,
-              uSizeScale: U.uSizeScale
+              uSizeScale: U.uSizeScale,
+              uAssemble: U.uAssemble,
+              uSwirlR: U.uSwirlR,
+              uSwirlY: U.uSwirlY
             },
             vertexShader: `
               uniform float uTime;
               uniform float uBurst;
               uniform float uSizeScale;
+              uniform float uAssemble;
+              uniform float uSwirlR;
+      uniform float uSwirlY;
 
               attribute vec3 aFog;
               attribute vec3 aColor;
+              attribute vec3 aStart;
               attribute float aSize;
               attribute float aDelay;
 
@@ -1422,13 +1582,47 @@
                 pos.y += cos(uTime * 1.05 + aDelay * 5.100) * swirl;
                 pos.z += sin(uTime * 0.75 + aDelay * 4.300) * swirl;
 
-                vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+                /* 礼盒也由同一道白色水流带出来：绕底部转几圈后再就位 */
+                vec3 worldFinal = (modelMatrix * vec4(pos, 1.0)).xyz;
+                float hf = clamp((worldFinal.y - uSwirlY) / 9.0, 0.0, 1.0);
+                float ai = clamp((uAssemble - 0.05 - (aDelay * 0.22 + hf * 0.30)) / 0.42, 0.0, 1.0);
+
+                float flyT  = smoothstep(0.00, 0.20, ai);
+                float spinT = clamp((ai - 0.18) / 0.44, 0.0, 1.0);
+                float riseT = smoothstep(0.58, 1.0, ai);
+
+                float h1 = fract(aDelay * 137.13);
+                float h2 = fract(aDelay * 61.79);
+                float ringR = uSwirlR * (0.88 + 0.24 * h1);
+                float ringY = uSwirlY + h2 * 0.9;
+
+                float targetR = length(worldFinal.xz);
+                float orbR = mix(ringR, targetR, riseT);
+                float orbY = mix(ringY, worldFinal.y, riseT * 0.98);
+                float ang = aDelay * 6.28318 + uTime * 0.5 + spinT * 11.0 + riseT * 2.6;
+                vec3 orbitPos = vec3(cos(ang) * orbR, orbY, sin(ang) * orbR);
+
+                vec3 flowB = vec3(
+                  mix(aStart.x, cos(ang) * ringR, 0.65),
+                  ringY + 0.9,
+                  mix(aStart.z, sin(ang) * ringR, 0.65)
+                );
+                vec3 entryPos = mix(mix(aStart, flowB, flyT), mix(flowB, orbitPos, flyT), flyT);
+
+                float ripple = sin(flyT * 9.0 + aDelay * 6.283 + uTime * 2.0) * sin(flyT * 3.14159265);
+                entryPos.y += ripple * 0.4;
+
+                vec3 worldPos = mix(entryPos, worldFinal, riseT);
+
+                float settle = smoothstep(0.72, 1.0, ai);
+
+                vec4 mv = viewMatrix * vec4(worldPos, 1.0);
                 float dist = max(-mv.z, 0.1);
                 gl_PointSize = clamp(aSize * uSizeScale * (200.0 / dist) * (1.0 - 0.45 * p), 1.0, 34.0 * uSizeScale);
                 gl_Position = projectionMatrix * mv;
 
-                vColor = aColor;
-                vAlpha = 1.0 - smoothstep(0.3, 0.78, uBurst);
+                vColor = mix(vec3(0.9, 0.95, 1.0), aColor, settle);
+                vAlpha = (1.0 - smoothstep(0.3, 0.78, uBurst)) * smoothstep(0.0, 0.12, ai);
               }
             `,
             fragmentShader: `
@@ -1574,12 +1768,20 @@
           const col = new Float32Array(count * 3);
           const size = new Float32Array(count);
           const delay = new Float32Array(count);
+          const start = new Float32Array(count * 3);
+          const sv = new THREE.Vector3();
 
           for (let i = 0; i < count; i++) {
             const pt = shell[i];
             pos[i * 3] = pt.p[0];
             pos[i * 3 + 1] = pt.p[1];
             pos[i * 3 + 2] = pt.p[2];
+
+            /* 入场起点：画面左侧的水流里，与树体共用同一道粒子流 */
+            flowStart(sv);
+            start[i * 3] = sv.x;
+            start[i * 3 + 1] = sv.y;
+            start[i * 3 + 2] = sv.z;
 
             /* 以盒心为中心向四周炸开，碎粒留在原地附近 */
             const bx = randn();
@@ -1608,6 +1810,7 @@
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
           geo.setAttribute('aFog', new THREE.BufferAttribute(fog, 3));
           geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+          geo.setAttribute('aStart', new THREE.BufferAttribute(start, 3));
           geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
           geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
 
@@ -1631,7 +1834,7 @@
             burst: burst,
             orbit: new THREE.Vector3(Math.cos(cfg.a) * cfg.r, cfg.y, Math.sin(cfg.a) * cfg.r),
             flyEase: 0,
-            cardIndex: gi,
+            letterIndex: gi,
             base: cfg,
             angle: cfg.a,
             phase: Math.random() * 6.28,
@@ -1929,11 +2132,12 @@
           }
         })();
 
-        /* ---------- 3.8 照片占位卡（沿树干环绕） ---------- */
+        /* ---------- 3.8 信件：微黄信纸 / 礼物插画 / 可翻开的信封 ---------- */
 
-        const CARD_W = 512;
-        const CARD_H = 640;
-        const canLoadLocalImages = /^https?:$/.test(location.protocol);
+        const LETTER_W = 768;
+        const LETTER_H = 1024;
+        const PAPER_W = 2.55;
+        const PAPER_H = 3.4;
 
         function roundRect(ctx, x, y, w, h, r) {
           ctx.beginPath();
@@ -1945,195 +2149,231 @@
           ctx.closePath();
         }
 
-        function drawPlaceholder(ctx, path, index) {
-          const W = CARD_W, H = CARD_H;
-          ctx.clearRect(0, 0, W, H);
-
-          const bg = ctx.createLinearGradient(0, 0, W, H);
-          bg.addColorStop(0, '#0a2621');
-          bg.addColorStop(0.55, '#040f14');
-          bg.addColorStop(1, '#0a1a2b');
-          ctx.fillStyle = bg;
-          roundRect(ctx, 0, 0, W, H, 26);
-          ctx.fill();
-
-          /* 网格 */
-          ctx.save();
-          roundRect(ctx, 0, 0, W, H, 26);
-          ctx.clip();
-          ctx.strokeStyle = 'rgba(120,255,210,0.085)';
-          ctx.lineWidth = 1;
-          for (let x = 0; x < W; x += 34) {
-            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-          }
-          for (let y = 0; y < H; y += 34) {
-            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-          }
-          const rg = ctx.createRadialGradient(W / 2, H * 0.36, 8, W / 2, H * 0.36, W * 0.8);
-          rg.addColorStop(0, 'rgba(255,214,150,0.18)');
-          rg.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = rg;
-          ctx.fillRect(0, 0, W, H);
-          ctx.restore();
-
-          /* 外框 */
-          ctx.strokeStyle = 'rgba(255,215,150,0.55)';
-          ctx.lineWidth = 2;
-          roundRect(ctx, 6, 6, W - 12, H - 12, 22);
-          ctx.stroke();
-
-          /* 虚线占位框 */
-          ctx.save();
-          ctx.setLineDash([18, 14]);
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = 'rgba(255,208,138,0.85)';
-          roundRect(ctx, 30, 30, W - 60, H - 60, 16);
-          ctx.stroke();
-          ctx.restore();
-
-          /* 四角标记 */
-          const cl = 34;
-          ctx.strokeStyle = 'rgba(160,255,220,0.95)';
-          ctx.lineWidth = 3;
-          const corners = [[30, 30, 1, 1], [W - 30, 30, -1, 1], [30, H - 30, 1, -1], [W - 30, H - 30, -1, -1]];
-          corners.forEach((c) => {
-            const [x, y, sx, sy] = c;
-            ctx.beginPath();
-            ctx.moveTo(x + sx * cl, y);
-            ctx.lineTo(x, y);
-            ctx.lineTo(x, y + sy * cl);
-            ctx.stroke();
-          });
-
-          /* 礼物盒图标 */
-          const cx = W / 2, cy = H * 0.30, bw = 138, bh = 112;
-          ctx.strokeStyle = 'rgba(255,219,164,0.92)';
-          ctx.lineWidth = 3.5;
-          ctx.lineJoin = 'round';
-          ctx.strokeRect(cx - bw / 2, cy - bh / 2, bw, bh);
-          ctx.beginPath();
-          ctx.moveTo(cx - bw / 2, cy - bh / 2 + bh * 0.3);
-          ctx.lineTo(cx + bw / 2, cy - bh / 2 + bh * 0.3);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(cx, cy - bh / 2);
-          ctx.lineTo(cx, cy + bh / 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(cx - 23, cy - bh / 2 - 17, 19, 0.15, Math.PI * 1.85);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(cx + 23, cy - bh / 2 - 17, 19, Math.PI * 1.15, Math.PI * 2.85);
-          ctx.stroke();
-
-          /* 文案 */
-          ctx.textAlign = 'center';
-          ctx.fillStyle = 'rgba(255,255,255,0.96)';
-          ctx.font = '600 54px "PingFang SC","Microsoft YaHei",sans-serif';
-          ctx.fillText('照片占位', W / 2, H * 0.565);
-
-          ctx.font = '400 27px "PingFang SC","Microsoft YaHei",sans-serif';
-          ctx.fillStyle = 'rgba(178,244,224,0.72)';
-          ctx.fillText('放入以下路径即自动替换', W / 2, H * 0.615);
-
-          /* 路径（自动换行） */
-          ctx.font = '500 30px ui-monospace,Menlo,Consolas,monospace';
-          ctx.fillStyle = 'rgba(152,255,216,0.98)';
-          const maxChar = 22;
-          const chunks = [];
-          let rest = path;
-          while (rest.length > maxChar) {
-            let cut = rest.lastIndexOf('/', maxChar);
-            if (cut <= 0) cut = maxChar;
-            chunks.push(rest.slice(0, cut + 1));
-            rest = rest.slice(cut + 1);
-          }
-          chunks.push(rest);
-          const startY = H * 0.688;
-          chunks.slice(0, 3).forEach((line, i) => {
-            ctx.fillText(line, W / 2, startY + i * 36);
-          });
-
-          /* 编号 */
-          ctx.fillStyle = 'rgba(255,255,255,0.42)';
-          ctx.font = '400 24px ui-monospace,Menlo,Consolas,monospace';
-          ctx.fillText('PHOTO ' + String(index + 1).padStart(2, '0'), W / 2, H - 42);
-        }
-
-        function drawPhoto(ctx, img) {
-          const W = CARD_W, H = CARD_H;
-          ctx.clearRect(0, 0, W, H);
-          const s = Math.max(W / img.width, H / img.height);
-          const dw = img.width * s, dh = img.height * s;
-          ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-
-          const grd = ctx.createLinearGradient(0, H * 0.6, 0, H);
-          grd.addColorStop(0, 'rgba(0,0,0,0)');
-          grd.addColorStop(1, 'rgba(0,0,0,0.55)');
-          ctx.fillStyle = grd;
-          ctx.fillRect(0, 0, W, H);
-
-          ctx.strokeStyle = 'rgba(255,215,150,0.9)';
-          ctx.lineWidth = 6;
-          roundRect(ctx, 3, 3, W - 6, H - 6, 24);
-          ctx.stroke();
-        }
-
-        function makeCardTexture(path, index) {
+        function canvasTexture(w, h, draw) {
           const cv = document.createElement('canvas');
-          cv.width = CARD_W;
-          cv.height = CARD_H;
-          const ctx = cv.getContext('2d');
-          drawPlaceholder(ctx, path, index);
-
+          cv.width = w;
+          cv.height = h;
+          draw(cv.getContext('2d'), w, h);
           const tex = new THREE.CanvasTexture(cv);
           tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = 4;
-
-          if (canLoadLocalImages) {
-            const img = new Image();
-            img.onload = () => {
-              try {
-                drawPhoto(ctx, img);
-                tex.needsUpdate = true;
-              } catch (e) {
-                /* 读取失败则保持占位符 */
-              }
-            };
-            img.onerror = () => { };
-            img.src = path;
-          }
+          tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
           return tex;
         }
 
-        /* 每张照片卡绑定一个礼物盒：平时缩小收在盒内，捏合开盒时才展示 */
-        const cards = [];
+        /* 顶部的礼物图片直接绘制成插画，无需加载外部照片。 */
+        function drawLetterGift(ctx, index) {
+          const x = LETTER_W / 2;
+          const y = 175;
+          ctx.save();
+          ctx.translate(x, y);
+          const halo = ctx.createRadialGradient(0, 8, 8, 0, 8, 124);
+          halo.addColorStop(0, 'rgba(197,153,77,.15)');
+          halo.addColorStop(1, 'rgba(197,153,77,0)');
+          ctx.fillStyle = halo;
+          ctx.fillRect(-130, -130, 260, 260);
 
-        PHOTO_PATHS.forEach((path, i) => {
-          const tex = makeCardTexture(path, i);
-          const geo = new THREE.PlaneGeometry(2.08, 2.6);
-          const mat = new THREE.MeshBasicMaterial({
-            map: tex,
+          ctx.save();
+          ctx.translate(0, 12);
+          ctx.rotate(-0.065);
+          ctx.shadowColor = 'rgba(93,58,24,.18)';
+          ctx.shadowBlur = 14;
+          ctx.shadowOffsetY = 8;
+          const box = ctx.createLinearGradient(-80, -20, 80, 85);
+          box.addColorStop(0, ['#bf5954', '#a75d73', '#5c8f78', '#b27786', '#67879b'][index % 5]);
+          box.addColorStop(1, ['#8f3937', '#7c3d53', '#396551', '#8d5063', '#425f76'][index % 5]);
+          ctx.fillStyle = box;
+          roundRect(ctx, -76, -30, 152, 112, 5);
+          ctx.fill();
+          ctx.shadowColor = 'transparent';
+          ctx.fillStyle = '#edc980';
+          ctx.fillRect(-12, -30, 24, 112);
+          ctx.fillStyle = '#d7ae65';
+          roundRect(ctx, -84, -44, 168, 29, 4);
+          ctx.fill();
+          ctx.fillStyle = '#f7dfa4';
+          ctx.fillRect(-13, -44, 26, 29);
+          ctx.strokeStyle = '#d4a451';
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, -45);
+          ctx.bezierCurveTo(-88, -48, -64, -110, -26, -79);
+          ctx.bezierCurveTo(-12, -68, -6, -54, 0, -45);
+          ctx.bezierCurveTo(88, -48, 64, -110, 26, -79);
+          ctx.bezierCurveTo(12, -68, 6, -54, 0, -45);
+          ctx.stroke();
+          ctx.fillStyle = '#f3d692';
+          ctx.beginPath();
+          ctx.arc(0, -45, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.fillStyle = 'rgba(169,128,58,.7)';
+          [[-114, -44, 5], [108, -22, 4], [102, 69, 3], [-103, 64, 3]].forEach(([sx, sy, r]) => {
+            ctx.beginPath();
+            ctx.moveTo(sx - r, sy); ctx.lineTo(sx, sy - r * 1.8);
+            ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r * 1.8);
+            ctx.closePath(); ctx.fill();
+          });
+          ctx.restore();
+        }
+
+        function makeLetterTexture(index) {
+          return canvasTexture(LETTER_W, LETTER_H, (ctx, w, h) => {
+            const paper = ctx.createLinearGradient(0, 0, w, h);
+            paper.addColorStop(0, '#f7efd9');
+            paper.addColorStop(.5, '#f4e9cd');
+            paper.addColorStop(1, '#e9d9b4');
+            ctx.fillStyle = paper;
+            roundRect(ctx, 2, 2, w - 4, h - 4, 9);
+            ctx.fill();
+            ctx.save();
+            ctx.clip();
+            /* 极淡的纸纤维与边缘旧色，正文区域不画占位字或横线。 */
+            for (let i = 0; i < 5500; i++) {
+              const x = Math.random() * w, y = Math.random() * h;
+              ctx.fillStyle = i % 2 ? 'rgba(113,80,35,.035)' : 'rgba(255,255,255,.12)';
+              ctx.fillRect(x, y, rand(.4, 1.1), rand(.6, 2.5));
+            }
+            const edge = ctx.createRadialGradient(w / 2, h / 2, w * .36, w / 2, h / 2, h * .65);
+            edge.addColorStop(0, 'rgba(155,113,47,0)');
+            edge.addColorStop(1, 'rgba(155,113,47,.12)');
+            ctx.fillStyle = edge;
+            ctx.fillRect(0, 0, w, h);
+            drawLetterGift(ctx, index);
+
+            /* 正文从插画下方开始排版；LETTER_CONTENTS 为空时整块留白。 */
+            ctx.beginPath();
+            ctx.rect(78, 326, w - 156, h - 402);
+            ctx.clip();
+            ctx.fillStyle = '#5e4934';
+            ctx.font = '30px "Songti SC", "STSong", "SimSun", serif';
+            ctx.textBaseline = 'top';
+            let y = 336;
+            for (const paragraph of (LETTER_CONTENTS[index] || '').split('\n')) {
+              let line = '';
+              for (const char of paragraph) {
+                if (line && ctx.measureText(line + char).width > w - 156) {
+                  ctx.fillText(line, 78, y);
+                  y += 49;
+                  line = '';
+                }
+                line += char;
+              }
+              ctx.fillText(line, 78, y);
+              y += 49;
+            }
+            ctx.restore();
+          });
+        }
+
+        function makeEnvelopeTexture(front) {
+          return canvasTexture(768, 512, (ctx, w, h) => {
+            ctx.fillStyle = front ? '#e8d1a8' : '#d5b984';
+            roundRect(ctx, 2, 2, w - 4, h - 4, 12);
+            ctx.fill();
+            if (!front) return;
+            const fold = (points, color) => {
+              ctx.beginPath();
+              points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+              ctx.closePath();
+              ctx.fillStyle = color;
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(146,108,55,.24)';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            };
+            fold([[3, 3], [w * .58, h * .64], [3, h - 3]], '#eddbb9');
+            fold([[w - 3, 3], [w * .42, h * .64], [w - 3, h - 3]], '#e4cba0');
+            fold([[3, h - 3], [w / 2, h * .40], [w - 3, h - 3]], '#f0debb');
+          });
+        }
+
+        function letterMaterial(map) {
+          return new THREE.MeshBasicMaterial({
+            map: map,
             transparent: true,
-            opacity: 0.55,
-            depthWrite: false,
+            alphaTest: .02,
+            depthWrite: true,
             side: THREE.DoubleSide,
             toneMapped: false
           });
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.renderOrder = 4;
-          mesh.scale.setScalar(0.3);
-          scene.add(mesh);
+        }
 
-          cards.push({
-            mesh: mesh,
-            gift: gifts[i % gifts.length],
-            phase: Math.random() * 6.28,
-            reveal: 0
-          });
+        const letters = [];
+        const envelopeBackTex = makeEnvelopeTexture(false);
+        const envelopeFrontTex = makeEnvelopeTexture(true);
+        gifts.forEach((gift, i) => {
+          const group = new THREE.Group();
+          group.visible = false;
+          scene.add(group);
+          const envelope = new THREE.Group();
+          group.add(envelope);
+          const back = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.9), letterMaterial(envelopeBackTex));
+          back.position.z = -.06;
+          envelope.add(back);
+          const front = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.9), letterMaterial(envelopeFrontTex));
+          front.position.z = .06;
+          envelope.add(front);
+
+          /* 翻盖以信封上沿为轴，朝背面翻开，形成真实的抽信空间。 */
+          const flap = new THREE.Group();
+          flap.position.set(0, .95, .075);
+          envelope.add(flap);
+          const shape = new THREE.Shape();
+          shape.moveTo(-1.45, 0); shape.lineTo(1.45, 0); shape.lineTo(0, -1.25); shape.closePath();
+          const flapMesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({
+            color: 0xeed9b0, side: THREE.DoubleSide, toneMapped: false
+          }));
+          flap.add(flapMesh);
+          const seal = new THREE.Mesh(new THREE.CircleGeometry(.14, 32), new THREE.MeshBasicMaterial({
+            color: 0xa24740, side: THREE.DoubleSide, toneMapped: false
+          }));
+          seal.position.set(0, -.99, .008);
+          flap.add(seal);
+
+          const paper = new THREE.Mesh(new THREE.PlaneGeometry(PAPER_W, PAPER_H), letterMaterial(makeLetterTexture(i)));
+          group.add(paper);
+          // 信封前片在抽出前遮住信纸；抽出后信纸写入深度，遮住整个信封。
+          back.renderOrder = 4;
+          flapMesh.renderOrder = 4;
+          seal.renderOrder = 4;
+          paper.renderOrder = 5;
+          front.renderOrder = 6;
+          letters.push({ mesh: group, envelope, flap, paper, gift, reveal: 0, flapOpen: 0, extract: 0 });
         });
 
-        /* ---------- 3.8b 拆盒：礼盒飞到屏幕中央炸开并展示照片 ---------- */
+        function updateLetter(letter) {
+          const t = letter.extract;
+          letter.flap.rotation.x = -Math.PI * letter.flapOpen;
+          letter.flap.position.z = lerp(.075, -.085, letter.flapOpen);
+          /* 抽信后把信封缩到纸张轮廓以内，完整藏在纸后方。 */
+          const hide = clamp((t - .4) / .6, 0, 1);
+          const hideEase = hide * hide * (3 - 2 * hide);
+          letter.envelope.scale.setScalar(1 - .18 * hideEase);
+          letter.envelope.position.set(0, -.2 * hideEase, -.12 * hideEase);
+          letter.paper.position.z = .01 + .25 * hideEase;
+
+          /* 只绘制信封底边以上的纸张部分，防止纸从信封下方穿出来。
+             UV 随裁切同步变化，因此看到的是整张纸向上抽出，而不是拉长图片。 */
+          const center = lerp(-1.02, .3, t);
+          const fullBottom = center - PAPER_H / 2;
+          const bottom = Math.max(fullBottom, lerp(-.88, -1.5, hideEase));
+          const top = center + PAPER_H / 2;
+          const positions = letter.paper.geometry.attributes.position;
+          const uvs = letter.paper.geometry.attributes.uv;
+          for (let i = 0; i < 4; i++) {
+            const upper = i < 2;
+            positions.setY(i, upper ? top : bottom);
+            uvs.setY(i, upper ? 1 : (bottom - fullBottom) / PAPER_H);
+          }
+          positions.needsUpdate = true;
+          uvs.needsUpdate = true;
+          // 动态裁切会改变包围球；关闭裁剪以免抽出过程边缘闪烁。
+          letter.paper.frustumCulled = false;
+        }
+
+        /* ---------- 3.8b 拆盒：飞入中央 → 信封翻开 → 信纸自动抽出 ---------- */
 
         /* 轻提示 */
         const toastEl = $('#toast');
@@ -2154,18 +2394,19 @@
 
         const feature = {
           active: false,
-          phase: 'idle',          /* fly | burst | hold | back */
+          phase: 'idle',          /* fly | burst | envelope | letter | hold | back */
           t: 0,
           gift: null,
-          card: null,
+          letter: null,
+          returnLetter: null,
           next: 0,
           pending: false          /* 上一个盒子还在归位时又捏了一下 → 归位后立刻拆下一个 */
         };
         const stageVec = new THREE.Vector3();
         const camDirVec = new THREE.Vector3();
 
-        /* 拆完一个礼盒后的静候期：这段时间里手势 / 自动合拢都不生效，
-           留给玩家拆下一个盒子；没人继续拆，3 秒后圣诞树才自动合拢 */
+        /* 拆完一个礼盒后的保护期：3 秒内暂停手势合拢，
+           结束后恢复手势控制，树不会因保护期结束而自动合拢 */
         const GIFT_GRACE_MS = 3000;
         let giftGraceUntil = 0;
 
@@ -2192,18 +2433,23 @@
           }
           const g = gifts[feature.next % gifts.length];
           feature.next++;
-          /* 有人接着拆 → 取消静候期，圣诞树继续保持炸开 */
+          /* 开始拆盒后取消保护期与自动合拢计时，之后由玩家控制合拢 */
           giftGraceUntil = 0;
+          state.autoCollapseAt = 0;
           feature.pending = false;
           feature.active = true;
           feature.phase = 'fly';
           feature.t = 0;
           feature.gift = g;
-          feature.card = cards.find((c) => c.gift === g) || null;
+          feature.letter = letters.find((c) => c.gift === g) || null;
         }
 
         function closeGift() {
           if (!feature.active || feature.phase === 'back') return;
+          const letter = feature.letter;
+          feature.returnLetter = letter ? {
+            reveal: letter.reveal, flapOpen: letter.flapOpen, extract: letter.extract
+          } : null;
           feature.phase = 'back';
           feature.t = 0;
         }
@@ -2211,14 +2457,18 @@
         function updateFeature(dt) {
           if (!feature.active) return;
           const g = feature.gift;
-          const c = feature.card;
+          const c = feature.letter;
 
           if (feature.phase === 'fly') {
             feature.t = Math.min(1, feature.t + dt / 0.8);
             const e = feature.t * feature.t * (3 - 2 * feature.t);
             g.flyEase = e;
             g.burst.value = 0;
-            if (c) c.reveal = 0;
+            if (c) {
+              c.reveal = 0;
+              c.flapOpen = 0;
+              c.extract = 0;
+            }
             if (feature.t >= 1) {
               feature.phase = 'burst';
               feature.t = 0;
@@ -2228,6 +2478,31 @@
             g.flyEase = 1;
             g.burst.value = Math.min(1, feature.t * 1.15);
             if (c) c.reveal = clamp((feature.t - 0.15) / 0.7, 0, 1);
+            if (feature.t >= 1) {
+              feature.phase = 'envelope';
+              feature.t = 0;
+            }
+          } else if (feature.phase === 'envelope') {
+            feature.t = Math.min(1, feature.t + dt / 0.9);
+            g.flyEase = 1;
+            g.burst.value = 1;
+            if (c) {
+              c.reveal = 1;
+              c.flapOpen = feature.t * feature.t * (3 - 2 * feature.t);
+            }
+            if (feature.t >= 1) {
+              feature.phase = 'letter';
+              feature.t = 0;
+            }
+          } else if (feature.phase === 'letter') {
+            feature.t = Math.min(1, feature.t + dt / 1.35);
+            g.flyEase = 1;
+            g.burst.value = 1;
+            if (c) {
+              c.reveal = 1;
+              c.flapOpen = 1;
+              c.extract = feature.t * feature.t * (3 - 2 * feature.t);
+            }
             if (feature.t >= 1) {
               feature.phase = 'hold';
               feature.t = 0;
@@ -2239,26 +2514,38 @@
             if (c) c.reveal = 1;
             if (feature.t > 4.8) closeGift();
           } else if (feature.phase === 'back') {
-            feature.t = Math.min(1, feature.t + dt / 0.7);
+            feature.t = Math.min(1, feature.t + dt / 1.05);
             const e = feature.t * feature.t * (3 - 2 * feature.t);
             g.flyEase = 1 - e;
             g.burst.value = Math.max(0, 1 - e * 1.4);
-            if (c) c.reveal = Math.max(0, 1 - e * 1.7);
+            if (c) {
+              const start = feature.returnLetter;
+              const slide = clamp(feature.t / .65, 0, 1);
+              const fold = clamp((feature.t - .65) / .35, 0, 1);
+              c.extract = start.extract * (1 - slide * slide * (3 - 2 * slide));
+              c.flapOpen = start.flapOpen * (1 - fold * fold * (3 - 2 * fold));
+              c.reveal = start.reveal * (1 - e);
+            }
             if (feature.t >= 1) {
               g.flyEase = 0;
               g.burst.value = 0;
-              if (c) c.reveal = 0;
+              if (c) {
+                c.reveal = 0;
+                c.flapOpen = 0;
+                c.extract = 0;
+              }
               feature.active = false;
               feature.phase = 'idle';
               feature.gift = null;
-              feature.card = null;
+              feature.letter = null;
+              feature.returnLetter = null;
 
               /* 归位过程中又捏了一下：直接接着拆下一个，不进入静候期 */
               if (feature.pending) {
                 feature.pending = false;
                 openNextGift();
               } else {
-                /* 盒子刚合上：开始 3 秒静候，等玩家拆下一个礼盒 */
+                /* 盒子刚合上：保护 3 秒，再恢复手势合拢，也可继续拆盒 */
                 giftGraceUntil = performance.now() + GIFT_GRACE_MS;
               }
             }
@@ -2655,7 +2942,7 @@
           void flashEl.offsetWidth;
           flashEl.classList.add('go');
 
-          /* 没有摄像头时，留足时间看照片 / 拆礼盒后自动复原（拆盒期间会顺延） */
+          /* 没有摄像头时，未拆盒的场景 12 秒后自动复原；拆盒会取消此计时 */
           state.autoCollapseAt = cameraActive ? 0 : performance.now() + 12000;
         }
 
@@ -2664,13 +2951,11 @@
 
           /* 礼盒还开着（飞入 / 炸开 / 展示 / 返回中）：圣诞树必须保持炸开，不能合拢 */
           if (feature.active) {
-            state.autoCollapseAt = performance.now() + 2600;
             if (fromUser) toast('礼盒还开着，圣诞树先不合拢');
             return;
           }
 
-          /* 刚拆完一个礼盒的静候期：手势抖动 / 自动计时都不要抢着合拢，
-             由主循环在静候期结束时统一合拢 */
+          /* 保护期内暂停手势合拢；空格 / 点击仍可主动合拢 */
           if (!fromUser && performance.now() < giftGraceUntil) return;
 
           giftGraceUntil = 0;
@@ -2690,7 +2975,7 @@
 
           /* 树已炸开、礼盒正开着：这一下先把礼盒合上，树依然保持炸开 */
           if (feature.active) {
-            if (feature.phase === 'burst' || feature.phase === 'hold') closeGift();
+            if (['burst', 'envelope', 'letter', 'hold'].includes(feature.phase)) closeGift();
             toast('礼盒还开着，圣诞树先不合拢');
             return;
           }
@@ -3043,16 +3328,18 @@
 
           U.uTime.value = elapsed;
 
-          /* --- 入场：点开首页后，粒子从画面四边涌入并聚成圣诞树 --- */
+          /* --- 入场：点开首页后，粒子从画面左侧涌入，汇成水流并聚成圣诞树 --- */
           if (intro.started && intro.t < 1) {
             intro.t = Math.min(1, intro.t + dt / ASSEMBLE_TIME);
             U.uAssemble.value = intro.t;
           }
           const assemble = U.uAssemble.value;
-          /* 饰物（灯球 / 礼盒 / 爱心柔光）在树基本成形后才浮现 */
-          const propIn = clamp((assemble - 0.55) / 0.4, 0, 1);
-          /* 树底的上升粒子流：树成形后才启动 */
-          streamPoints.visible = assemble > 0.35;
+          /* 树体由粒子流成形后，饰物再依次浮现 */
+          const propIn = clamp((assemble - 0.72) / 0.28, 0, 1);   /* 灯球 / 爱心柔光 */
+          const auraIn = clamp((assemble - 0.86) / 0.14, 0, 1);   /* 礼盒光晕 */
+          const letterIn = clamp((assemble - 0.9) / 0.1, 0, 1);   /* 信件 */
+          /* 树底的上升粒子流：树成形后启动 */
+          streamPoints.visible = assemble > 0.55;
 
           /* --- 爆炸进度 --- */
           state.progress += (state.target - state.progress) * (1 - Math.exp(-dt * 3.6));
@@ -3111,13 +3398,13 @@
 
             g.obj.rotation.y += dt * g.spin * (1 + g.flyEase * 1.6);
             g.obj.rotation.x += dt * g.spin * 0.45 * (1 - g.flyEase * 0.7);
-            g.obj.scale.setScalar(0.58 + 0.42 * propIn);
-            g.obj.visible = propIn > 0.02;
+            /* 盒体本身由粒子流带进来，不再用缩放淡入 */
+            g.obj.visible = true;
 
             if (g.aura) {
               g.aura.position.copy(g.obj.position);
-              g.aura.visible = propIn > 0.02;
-              g.aura.scale.setScalar(0.6 + 0.4 * propIn);
+              g.aura.visible = auraIn > 0.02;
+              g.aura.scale.setScalar(0.55 + 0.45 * auraIn);
             }
           }
 
@@ -3137,31 +3424,29 @@
             o.obj.visible = state.progress < 0.9 && propIn > 0.02;
           }
 
-          /* --- 照片卡：平时收在盒内，开盒时跟随盒子并在中央放大展示 --- */
-          for (let i = 0; i < cards.length; i++) {
-            const c = cards[i];
-            const gp = c.gift.obj.position;
+          /* --- 信件：随礼盒来到中央，自动翻开信封并抽出信纸 --- */
+          for (let i = 0; i < letters.length; i++) {
+            const c = letters[i];
             const rv = c.reveal;
-
-            /* 展示时朝观者方向浮出一点点，避免和碎裂的盒壳重叠 */
+            c.mesh.visible = letterIn > 0.01 && rv > 0.001;
+            if (!c.mesh.visible) continue;
+            const gp = c.gift.obj.position;
             const dx = camera.position.x - gp.x;
             const dy = camera.position.y - gp.y;
             const dz = camera.position.z - gp.z;
             const dl = Math.hypot(dx, dy, dz) || 1;
             const push = rv * 0.9;
-
             c.mesh.position.set(
               gp.x + (dx / dl) * push,
-              gp.y + (dy / dl) * push + Math.sin(elapsed * 0.9 + c.phase) * 0.04,
+              gp.y + (dy / dl) * push,
               gp.z + (dz / dl) * push
             );
             c.mesh.quaternion.copy(camera.quaternion);
-            c.mesh.rotateY(Math.sin(elapsed * 0.5 + c.phase) * 0.1);
-            c.mesh.scale.setScalar((0.3 + 0.86 * rv) * propIn);
-
-            const d = camera.position.distanceTo(c.mesh.position);
-            const depth = clamp(1.12 - (d - 16) * 0.045, 0.55, 1.0);
-            c.mesh.material.opacity = depth * (0.55 + 0.44 * rv);
+            // 同时限制宽高，窄屏也能看到完整信纸。
+            const viewHeight = 2 * Math.tan(camera.fov * Math.PI / 360) * (dl - push);
+            const fit = Math.min(1.5, viewHeight * .64 / 3.7, viewHeight * camera.aspect * .78 / 2.9);
+            c.mesh.scale.setScalar((0.42 + 0.58 * rv) * fit * letterIn);
+            updateLetter(c);
           }
 
           /* --- 冲击波 --- */
@@ -3190,17 +3475,16 @@
             if (palmOpen) {
               handState.lastOpenAt = now;
               if (!state.exploded && now - state.lastTrigger > 1400) explode('hand');
-            } else if (state.exploded && now - handState.lastOpenAt > 1000 && now - state.lastTrigger > 1600) {
+            } else if (handAlive && state.exploded && now - handState.lastOpenAt > 1000 && now - state.lastTrigger > 1600) {
               collapse();
             }
           }
 
           if (state.autoCollapseAt && now > state.autoCollapseAt) collapse();
 
-          /* --- 拆盒静候期：3 秒内没人拆下一个礼盒，圣诞树自动合拢 --- */
+          /* --- 拆盒保护期结束：恢复手势合拢，保持当前树体状态 --- */
           if (giftGraceUntil && !feature.active && now >= giftGraceUntil) {
             giftGraceUntil = 0;
-            collapse();
           }
 
           /* --- HUD --- */
@@ -3226,10 +3510,15 @@
 
           let sceneTxt;
           if (feature.active) {
-            sceneTxt = feature.phase === 'back' ? '礼盒归位 · 树保持炸开' : '礼盒已拆开 · 树锁定炸开';
+            const letterStatus = {
+              fly: '礼盒飞入中央', burst: '礼盒拆开 · 信件浮现',
+              envelope: '信封轻启', letter: '信纸缓缓抽出',
+              hold: '信件已展开', back: '信件收起 · 礼盒归位'
+            };
+            sceneTxt = letterStatus[feature.phase] + ' · 树保持炸开';
           } else if (giftGraceUntil) {
             const left = Math.max(1, Math.ceil((giftGraceUntil - now) / 1000));
-            sceneTxt = '待拆下一个礼盒 · ' + left + 's 后合拢';
+            sceneTxt = '可继续拆礼盒 · ' + left + 's 后可用手势合拢';
           } else if (state.progress > 0.82) {
             sceneTxt = state.reason === 'hand' ? '手势触发 · 粒子雾团' : '粒子雾团 · 已炸开';
           } else if (state.progress < 0.12) {
