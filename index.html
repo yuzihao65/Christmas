@@ -1752,7 +1752,7 @@
 
         /* 不透明粒子材质：写深度 + 普通混合，能真正挡住盒内的信件
            uBurst 由每颗礼盒独立驱动（只有圣诞树炸开、捏合拆盒时才炸）
-           礼盒一旦拆开，圣诞树会被锁在炸开状态，直到盒子合回去 */
+           拆盒期间圣诞树保持炸开，直到信纸飞回轨道 */
         function giftMaterial(burst) {
           return new THREE.ShaderMaterial({
             uniforms: {
@@ -2348,6 +2348,9 @@
 
         const LETTER_W = 768;
         const LETTER_H = 1024;
+        const LETTER_PHOTO_TOP = 48;
+        const LETTER_PHOTO_WIDTH = 540;
+        const LETTER_PHOTO_HEIGHT = 476;
         const PAPER_W = 2.55;
         const PAPER_H = 3.4;
 
@@ -2399,10 +2402,11 @@
         function drawLetterGift(ctx, index) {
           const img = letterImages[index];
           if (img) {
-            const scale = Math.min(240 / img.naturalWidth, 240 / img.naturalHeight);
+            const scale = Math.min(LETTER_PHOTO_WIDTH / img.naturalWidth, LETTER_PHOTO_HEIGHT / img.naturalHeight);
             const width = img.naturalWidth * scale;
             const height = img.naturalHeight * scale;
-            ctx.drawImage(img, (LETTER_W - width) / 2, 175 - height / 2, width, height);
+            const y = LETTER_PHOTO_TOP + (LETTER_PHOTO_HEIGHT - height) / 2;
+            ctx.drawImage(img, (LETTER_W - width) / 2, y, width, height);
             return;
           }
           const x = LETTER_W / 2;
@@ -2555,15 +2559,20 @@
             ctx.fillStyle = edge;
             ctx.fillRect(0, 0, w, h);
             if (index === -1 && !showGift) drawFinalPaperSurface(ctx, w, h);
-            if (showGift) drawLetterGift(ctx, index);
 
-            /* 普通信件从插画下方排版；最终信纸从顶部排版。正文为空时留白。 */
+            /* 礼盒信件从照片或插画下方排版；最终信纸从顶部排版。 */
+            let textTop = 100;
+            if (showGift) {
+              drawLetterGift(ctx, index);
+              textTop = letterImages[index] ? LETTER_PHOTO_TOP + LETTER_PHOTO_HEIGHT + 32 : 326;
+            }
             ctx.beginPath();
-            const textTop = showGift ? 326 : 100;
             ctx.rect(78, textTop, w - 156, h - textTop - 76);
             ctx.clip();
             ctx.fillStyle = '#5e4934';
-            ctx.font = '30px "Songti SC", "STSong", "SimSun", serif';
+            const fontSize = showGift ? 28 : 30;
+            const lineHeight = showGift ? 42 : 49;
+            ctx.font = `${fontSize}px "Songti SC", "STSong", "SimSun", serif`;
             ctx.textBaseline = 'top';
             let y = textTop + 10;
             for (const paragraph of text.split('\n')) {
@@ -2571,13 +2580,13 @@
               for (const char of paragraph) {
                 if (line && ctx.measureText(line + char).width > w - 156) {
                   ctx.fillText(line, 78, y);
-                  y += 49;
+                  y += lineHeight;
                   line = '';
                 }
                 line += char;
               }
               ctx.fillText(line, 78, y);
-              y += 49;
+              y += lineHeight;
             }
             ctx.restore();
           });
@@ -2714,17 +2723,16 @@
           t: 0,
           gift: null,
           letter: null,
-          returnLetter: null,
+          closeRequested: false,
           viewed: new Set(),
-          next: 0,
-          pending: false          /* 上一个盒子还在归位时又捏了一下 → 归位后立刻拆下一个 */
+          pending: false          /* 信纸飞回轨道时又捏了一下 → 归位后立刻拆下一个 */
         };
         const stageVec = new THREE.Vector3();
         const camDirVec = new THREE.Vector3();
 
-        /* 拆完一个礼盒后的保护期：3 秒内暂停手势合拢，
-           结束后恢复手势控制，树不会因保护期结束而自动合拢 */
+        /* 信纸归位后的保护期：3 秒内暂停手势合拢，结束后恢复手势控制 */
         const GIFT_GRACE_MS = 3000;
+        const FINAL_ORBIT_MS = 2300;
         let giftGraceUntil = 0;
 
         /* 只有圣诞树处于「炸开成雾团」的状态，礼盒才允许被拆开 */
@@ -2738,7 +2746,7 @@
         }
 
         function openNextGift() {
-          if (!intro.started || finale.active) return;
+          if (!intro.started || finale.active || finale.orbitUntil) return;
           if (feature.active) {
             if (feature.phase === 'hold') closeGift();
             else if (feature.phase === 'back') feature.pending = true;
@@ -2748,8 +2756,7 @@
             toast('圣诞树还没炸开，礼盒拆不开');
             return;
           }
-          const g = gifts[feature.next % gifts.length];
-          feature.next++;
+          const g = gifts[feature.viewed.size];
           /* 开始拆盒后取消保护期与自动合拢计时，之后由玩家控制合拢 */
           giftGraceUntil = 0;
           state.autoCollapseAt = 0;
@@ -2759,15 +2766,16 @@
           feature.phase = 'fly';
           feature.t = 0;
           feature.gift = g;
-          feature.letter = letters.find((c) => c.gift === g) || null;
+          feature.letter = letters[g.letterIndex];
         }
 
         function closeGift() {
           if (!feature.active || feature.phase === 'back') return;
-          const letter = feature.letter;
-          feature.returnLetter = letter ? {
-            reveal: letter.reveal, flapOpen: letter.flapOpen, extract: letter.extract
-          } : null;
+          if (feature.phase !== 'hold') {
+            feature.closeRequested = true;
+            return;
+          }
+          feature.closeRequested = false;
           feature.phase = 'back';
           feature.t = 0;
         }
@@ -2782,11 +2790,6 @@
             const e = feature.t * feature.t * (3 - 2 * feature.t);
             g.flyEase = e;
             g.burst.value = 0;
-            if (c) {
-              c.reveal = 0;
-              c.flapOpen = 0;
-              c.extract = 0;
-            }
             if (feature.t >= 1) {
               feature.phase = 'burst';
               feature.t = 0;
@@ -2795,7 +2798,7 @@
             feature.t = Math.min(1, feature.t + dt / 0.6);
             g.flyEase = 1;
             g.burst.value = Math.min(1, feature.t * 1.15);
-            if (c) c.reveal = clamp((feature.t - 0.15) / 0.7, 0, 1);
+            c.reveal = clamp((feature.t - 0.15) / 0.7, 0, 1);
             if (feature.t >= 1) {
               feature.phase = 'envelope';
               feature.t = 0;
@@ -2804,10 +2807,8 @@
             feature.t = Math.min(1, feature.t + dt / 0.9);
             g.flyEase = 1;
             g.burst.value = 1;
-            if (c) {
-              c.reveal = 1;
-              c.flapOpen = feature.t * feature.t * (3 - 2 * feature.t);
-            }
+            c.reveal = 1;
+            c.flapOpen = feature.t * feature.t * (3 - 2 * feature.t);
             if (feature.t >= 1) {
               feature.phase = 'letter';
               feature.t = 0;
@@ -2816,59 +2817,37 @@
             feature.t = Math.min(1, feature.t + dt / 1.35);
             g.flyEase = 1;
             g.burst.value = 1;
-            if (c) {
-              c.reveal = 1;
-              c.flapOpen = 1;
-              c.extract = feature.t * feature.t * (3 - 2 * feature.t);
-            }
+            c.extract = feature.t * feature.t * (3 - 2 * feature.t);
             if (feature.t >= 1) {
               feature.phase = 'hold';
               feature.t = 0;
               feature.viewed.add(g);
+              updateLetter(c);
+              c.envelope.visible = false;
+              if (feature.closeRequested) closeGift();
             }
           } else if (feature.phase === 'hold') {
             feature.t += dt;
-            g.flyEase = 1;
-            g.burst.value = 1;
-            if (c) c.reveal = 1;
             if (feature.t > 4.8) closeGift();
           } else if (feature.phase === 'back') {
             feature.t = Math.min(1, feature.t + dt / 1.05);
             const e = feature.t * feature.t * (3 - 2 * feature.t);
             g.flyEase = 1 - e;
-            g.burst.value = Math.max(0, 1 - e * 1.4);
-            if (c) {
-              const start = feature.returnLetter;
-              const slide = clamp(feature.t / .65, 0, 1);
-              const fold = clamp((feature.t - .65) / .35, 0, 1);
-              c.extract = start.extract * (1 - slide * slide * (3 - 2 * slide));
-              c.flapOpen = start.flapOpen * (1 - fold * fold * (3 - 2 * fold));
-              c.reveal = start.reveal * (1 - e);
-            }
             if (feature.t >= 1) {
-              g.flyEase = 0;
-              g.burst.value = 0;
-              if (c) {
-                c.reveal = 0;
-                c.flapOpen = 0;
-                c.extract = 0;
-              }
               feature.active = false;
               uiEl.classList.remove('reading-letter');
               feature.phase = 'idle';
               feature.gift = null;
               feature.letter = null;
-              feature.returnLetter = null;
 
-              /* 全部信件看完后优先进入结尾，排队的拆盒操作不再重开礼盒。 */
+              /* 最后一张信纸归位后，让五张信纸先绕树片刻，再进入结尾。 */
               if (feature.viewed.size === gifts.length) {
                 feature.pending = false;
-                startFinale();
+                finale.orbitUntil = performance.now() + FINAL_ORBIT_MS;
               } else if (feature.pending) {
                 feature.pending = false;
                 openNextGift();
               } else {
-                /* 盒子刚合上：保护 3 秒，再恢复手势合拢，也可继续拆盒 */
                 giftGraceUntil = performance.now() + GIFT_GRACE_MS;
               }
             }
@@ -2878,7 +2857,7 @@
         /* ---------- 3.8c 结尾：原场景粒子 → 5 秒倒计时 → 最终大信纸 ---------- */
 
         const finale = {
-          active: false, phase: 'idle', startedAt: 0, digit: 5,
+          active: false, phase: 'idle', orbitUntil: 0, startedAt: 0, digit: 5,
           gatherMs: 1600, countdownMs: 5000, paperMs: 2600,
           points: null, paper: null, digits: null, paperTargets: null,
           uniforms: null, frame: new THREE.Object3D(),
@@ -3118,6 +3097,7 @@
         function startFinale() {
           if (finale.active) return;
           finale.active = true;
+          finale.orbitUntil = 0;
           finale.phase = 'gather';
           feature.pending = false;
           giftGraceUntil = 0;
@@ -3125,6 +3105,7 @@
           state.shake = 0;
           uiEl.classList.add('finale');
           document.body.classList.add('finale-mode');
+          fireworkTrails.mesh.visible = false;
           const snapshot = captureFinalParticles();
           finale.count = snapshot.count;
           finale.digits = {};
@@ -3207,7 +3188,10 @@
         }
 
         function updateFinale(now) {
-          if (!finale.active) return;
+          if (!finale.active) {
+            if (finale.orbitUntil && now >= finale.orbitUntil) startFinale();
+            return;
+          }
           const elapsedMs = Math.max(0, now - finale.startedAt);
           const u = finale.uniforms;
           const ease = x => x * x * (3 - 2 * x);
@@ -3460,6 +3444,17 @@
 
         /* ---------- 3.11 背景粒子烟花 ---------- */
 
+        /* 火星和拖尾采样同一条带空气阻力和重力的轨迹。 */
+        const fireworkPath = `
+          const float drag = 1.7;
+          const float gravity = 3.0;
+          vec3 fireworkPosition(vec3 origin, vec3 velocity, float age){
+            vec3 p = origin + velocity * (1.0 - exp(-drag * age)) / drag;
+            p.y -= 0.5 * gravity * age * age;
+            return p;
+          }
+        `;
+
         const FW = (function () {
           const n = CFG.FIREWORK_POOL;
           const pos = new Float32Array(n * 3);
@@ -3498,16 +3493,14 @@
           varying vec3 vC;
           varying float vA;
 
+          ${fireworkPath}
+
           void main(){
             float age = uTime - aBirth;
             float alive = step(0.0, age) * (1.0 - step(aLife, age));
             float f = clamp(age / max(aLife, 0.001), 0.0, 1.0);
 
-            /* 指数阻尼 + 重力，形成炸开后减速下坠的弧线 */
-            float k = 1.7;
-            float a = max(age, 0.0);
-            vec3 p = position + aVel * (1.0 - exp(-k * a)) / k;
-            p.y -= 1.5 * a * a;
+            vec3 p = fireworkPosition(position, aVel, max(age, 0.0));
 
             vec4 mv = modelViewMatrix * vec4(p, 1.0);
             float dist = max(-mv.z, 0.1);
@@ -3547,6 +3540,90 @@
           };
         })();
 
+        const fireworkTrails = (function () {
+          const capacity = Math.ceil(CFG.FIREWORK_POOL / 5);
+          const strip = new THREE.PlaneGeometry(2, 1, 1, 12);
+          const geo = new THREE.InstancedBufferGeometry();
+          geo.setIndex(strip.index);
+          geo.setAttribute('position', strip.attributes.position);
+          geo.setAttribute('uv', strip.attributes.uv);
+          geo.instanceCount = 0;
+
+          const attributes = {};
+          for (const [name, size] of Object.entries({ aOrigin: 3, aVel: 3, aColor: 3, aTiming: 3, aWidth: 1 })) {
+            const attribute = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size);
+            attribute.setUsage(THREE.DynamicDrawUsage);
+            geo.setAttribute(name, attribute);
+            attributes[name] = attribute;
+          }
+
+          const mat = new THREE.ShaderMaterial({
+            uniforms: { uTime: U.uTime },
+            vertexShader: `
+              uniform float uTime;
+              attribute vec3 aOrigin, aVel, aColor;
+              attribute vec3 aTiming; // 火星起始时间、寿命、拖尾持续时间
+              attribute float aWidth;
+              varying vec3 vColor;
+              varying float vAlpha, vAcross;
+
+              ${fireworkPath}
+
+              void main(){
+                float age = uTime - aTiming.x;
+                float head = min(age, aTiming.y);
+                float tail = max(age - aTiming.z, 0.0);
+                if (head <= tail) {
+                  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                  vColor = vec3(0.0);
+                  vAlpha = 0.0;
+                  vAcross = 0.0;
+                  return;
+                }
+
+                float along = uv.y;
+                float sampleAge = mix(head, tail, along);
+                float heat = pow(clamp(1.0 - sampleAge / aTiming.y, 0.0, 1.0), 1.25);
+                float lag = clamp((age - sampleAge) / aTiming.z, 0.0, 1.0);
+                vec4 view = modelViewMatrix * vec4(fireworkPosition(aOrigin, aVel, sampleAge), 1.0);
+
+                // 沿历史轨迹铺开朝向镜头的窄条，随距离火星头部增加逐渐收细。
+                vec3 velocity = aVel * exp(-drag * sampleAge) - vec3(0.0, gravity * sampleAge, 0.0);
+                vec3 tangent = mat3(modelViewMatrix) * velocity;
+                vec2 projected = tangent.xy * -view.z + view.xy * tangent.z;
+                vec2 perpendicular = vec2(-projected.y, projected.x) / max(length(projected), 0.001);
+                float width = aWidth * mix(1.0, 0.12, along) * (0.6 + 0.4 * heat);
+                view.xy += perpendicular * position.x * width;
+                gl_Position = projectionMatrix * view;
+
+                vAcross = position.x;
+                vColor = mix(aColor, vec3(1.0, 0.54, 0.22), 0.28 * along);
+                vAlpha = 0.75 * heat * pow(1.0 - lag, 1.2)
+                  * (1.0 - smoothstep(0.72, 1.0, along)) * smoothstep(0.0, 0.10, age);
+              }
+            `,
+            fragmentShader: `
+              varying vec3 vColor;
+              varying float vAlpha, vAcross;
+              void main(){
+                float edge = 1.0 - smoothstep(0.12, 1.0, abs(vAcross));
+                gl_FragColor = vec4(vColor * (0.8 + 0.45 * edge), vAlpha * edge);
+              }
+            `,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            forceSinglePass: true
+          });
+
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.frustumCulled = false;
+          mesh.renderOrder = 1;
+          scene.add(mesh);
+          return { mesh, attributes, capacity, cursor: 0 };
+        })();
+
         const FW_PALETTE = [
           [1.00, 0.86, 0.58],
           [1.00, 0.55, 0.62],
@@ -3558,6 +3635,7 @@
         ];
 
         function spawnFirework(big) {
+          if (finale.active) return;
           const scale = big ? 1.55 : 1;
           const count = Math.round((620 + Math.random() * 320) * scale);
           const ox = (Math.random() < 0.5 ? -1 : 1) * rand(10, 36);
@@ -3567,6 +3645,9 @@
           const spread = rand(12, 21) * scale * 0.85;
           const flat = Math.random() < 0.3;
           const born = elapsed + rand(0, 0.06);
+          const trails = fireworkTrails;
+          const trailAttrs = trails.attributes;
+          const trailStep = big ? 9 : 12;
 
           for (let k = 0; k < count; k++) {
             const i = FW.cursor;
@@ -3593,7 +3674,20 @@
             FW.size[i] = rand(0.28, 0.72);
             FW.birth[i] = born;
             FW.life[i] = rand(2.0, 3.6) * (big ? 1.15 : 1);
+
+            if (k % trailStep === 0) {
+              const t = trails.cursor;
+              trails.cursor = (t + 1) % trails.capacity;
+              trailAttrs.aOrigin.setXYZ(t, FW.pos[i * 3], FW.pos[i * 3 + 1], FW.pos[i * 3 + 2]);
+              trailAttrs.aVel.setXYZ(t, FW.vel[i * 3], FW.vel[i * 3 + 1], FW.vel[i * 3 + 2]);
+              trailAttrs.aColor.setXYZ(t, FW.col[i * 3], FW.col[i * 3 + 1], FW.col[i * 3 + 2]);
+              trailAttrs.aTiming.setXYZ(t, born, FW.life[i], rand(0.65, 1.05) * (big ? 1.2 : 1));
+              trailAttrs.aWidth.setX(t, FW.size[i] * 0.20);
+            }
           }
+          const trailGeo = trails.mesh.geometry;
+          trailGeo.instanceCount = Math.min(trails.capacity, trailGeo.instanceCount + Math.ceil(count / trailStep));
+          for (const attribute of Object.values(trailAttrs)) attribute.needsUpdate = true;
 
           /* 中心闪光 */
           const cores = big ? 14 : 8;
@@ -3685,7 +3779,7 @@
             return;
           }
 
-          /* 树已炸开、礼盒正开着：这一下先把礼盒合上，树依然保持炸开 */
+          /* 树已炸开且正在拆盒或读信：这一下让信纸在展开后飞回轨道 */
           if (feature.active) {
             if (['burst', 'envelope', 'letter', 'hold'].includes(feature.phase)) closeGift();
             toast('礼盒还开着，圣诞树先不合拢');
@@ -4097,7 +4191,7 @@
 
           heartHalo.material.opacity = (0.34 + beat * 0.18) * Math.max(0, 1 - state.progress * 1.15) * propIn;
 
-          /* --- 礼物盒：始终沿原轨道环绕，被捏合选中时飞到屏幕中央 --- */
+          /* --- 礼盒及其信纸共用绕树轨道，选中后从轨道飞到中央 --- */
           updateFeature(dt);
 
           for (let i = 0; i < gifts.length; i++) {
@@ -4115,12 +4209,11 @@
 
             g.obj.rotation.y += dt * g.spin * (1 + g.flyEase * 1.6);
             g.obj.rotation.x += dt * g.spin * 0.45 * (1 - g.flyEase * 0.7);
-            /* 盒体本身由粒子流带进来，不再用缩放淡入 */
-            g.obj.visible = true;
+            g.obj.visible = !feature.viewed.has(g) && !finale.active;
 
             if (g.aura) {
               g.aura.position.copy(g.obj.position);
-              g.aura.visible = auraIn > 0.02 && !finale.active;
+              g.aura.visible = g.obj.visible && auraIn > 0.02;
               g.aura.scale.setScalar(0.55 + 0.45 * auraIn);
             }
           }
@@ -4141,29 +4234,36 @@
             o.obj.visible = state.progress < 0.9 && propIn > 0.02 && !finale.active;
           }
 
-          /* --- 信件：随礼盒来到中央，自动翻开信封并抽出信纸 --- */
+          /* --- 信纸：展开后飞回礼盒的轨道，随星光汇聚渐隐 --- */
+          const letterOpacity = finale.active ? 1 - finale.uniforms.uGather.value : 1;
           for (let i = 0; i < letters.length; i++) {
             const c = letters[i];
             const rv = c.reveal;
-            c.mesh.visible = letterIn > 0.01 && rv > 0.001;
+            c.mesh.visible = letterIn > 0.01 && rv > 0.001 && letterOpacity > 0.02;
             if (!c.mesh.visible) continue;
-            const gp = c.gift.obj.position;
+            const g = c.gift;
+            const opened = feature.viewed.has(g);
+            const gp = g.obj.position;
             const dx = camera.position.x - gp.x;
             const dy = camera.position.y - gp.y;
             const dz = camera.position.z - gp.z;
             const dl = Math.hypot(dx, dy, dz) || 1;
-            const push = rv * 0.9;
+            const push = rv * 0.9 * (opened ? g.flyEase : 1);
             c.mesh.position.set(
               gp.x + (dx / dl) * push,
               gp.y + (dy / dl) * push,
               gp.z + (dz / dl) * push
             );
             c.mesh.quaternion.copy(camera.quaternion);
+            if (opened) c.mesh.rotateZ((1 - g.flyEase) * Math.sin(elapsed * 1.3 + g.phase) * .12);
             // 同时限制宽高，窄屏也能看到完整信纸。
             const viewHeight = 2 * Math.tan(camera.fov * Math.PI / 360) * (dl - push);
             const fit = Math.min(1.5, viewHeight * .64 / 3.7, viewHeight * camera.aspect * .78 / 2.9);
-            c.mesh.scale.setScalar((0.42 + 0.58 * rv) * fit * letterIn);
-            updateLetter(c);
+            const readingScale = (0.42 + 0.58 * rv) * fit;
+            const scale = opened ? lerp(g.base.edge / PAPER_W, readingScale, g.flyEase) : readingScale;
+            c.mesh.scale.setScalar(scale * letterIn);
+            c.paper.material.opacity = letterOpacity;
+            if (!opened) updateLetter(c);
           }
 
           /* --- 冲击波 --- */
@@ -4242,9 +4342,11 @@
             const letterStatus = {
               fly: '礼盒飞入中央', burst: '礼盒拆开 · 信件浮现',
               envelope: '信封轻启', letter: '信纸缓缓抽出',
-              hold: '信件已展开', back: '信件收起 · 礼盒归位'
+              hold: '信件已展开', back: '信纸飞回轨道'
             };
             sceneTxt = letterStatus[feature.phase] + ' · 树保持炸开';
+          } else if (finale.orbitUntil) {
+            sceneTxt = '五封信已归位 · 绕树旋转';
           } else if (giftGraceUntil) {
             const left = Math.max(1, Math.ceil((giftGraceUntil - now) / 1000));
             sceneTxt = '可继续拆礼盒 · ' + left + 's 后可用手势合拢';
