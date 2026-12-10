@@ -1046,7 +1046,7 @@
         '', // 第一个礼盒的信
         '今年的冬天和往常一样,都格外的冷\n\n前一段时间你说过手会冷,所以我想到了送你一双手套去保护你的小手\n\n但前一段时间得知了你有三条围巾,所以这条围巾就当作一条可替换的围巾,等到你那天你想要围了就把他拿出来吧\n\n希望这条围巾能够替我感受你的存在,让你不在寒冷', // 第二个礼盒的信
         '', // 第三个礼盒的信
-        '天冷了，给你准备了这个暖手宝\n\n没法一直陪在你身边,就让它替我温暖你的小手.寒风来的时候，不用再冻得缩手\n\n在你哪天肚子疼的时候,你可以把它放在你的肚子上,帮我温暖你\n\n', // 第四个礼盒的信
+        '天冷了，给你准备了这个暖手宝\n\n没法一直陪在你身边,就让它替我温暖你的小手.寒风来的时候，不用再冻得缩手\n\n在你哪天肚子疼的时候,你可以把它放在你的肚子上,帮我温暖你\n\n希望他们能够让你的这个给冬天不在那么寒冷', // 第四个礼盒的信
         ''  // 第五个礼盒的信
       ];
 
@@ -1068,10 +1068,14 @@
       ];
 
       /* 最终大信纸的正文：在反引号之间填写，可直接换行；留空则显示空白信纸。 */
-      const FINAL_LETTER_CONTENT = `
-      亲爱的王凌飞:
-          见信如吾,圣诞快乐!
-
+      const FINAL_LETTER_CONTENT = `亲爱的王凌飞:
+          见信如晤,圣诞快乐!
+          这个冬天似乎与往常的冬天有些不同,出乎我的意料我的身边多了一个你.我以为我会在大学里一直与我的兄弟们一起度过,没想到像你说的,你像天使般的恶魔一样就这么闯进了我的生活,让我多了一份对待生活的乐趣.
+          其实现在想想这个过程和结果都好梦幻,我们高中三年好像并不是很熟,我很庆幸我能够在大学里与你相知,相熟.相互喜欢.可能我上辈子拯救了银河系吧.我也会想为什么我在高中为什么没有和你相知,相熟,相互喜欢,我想也许是上辈子许愿这辈子不那么早遇见,不这么早去认识.
+          我始终把你当作上天赐给我的礼物,所以我会始终珍惜你,一直陪着你.
+          王凌飞,我喜欢你,一直,所以以此信寄你永恒的爱以及自太古至永劫的思念.
+          愿你永远开心,温暖与好运常伴.
+                                                                喻子豪
       `;
 
       const CFG = {
@@ -2900,7 +2904,7 @@
         let readerScale = 1;
 
         function scrollLetterBody() {
-          if (!readerLetter || feature.phase !== 'hold') return;
+          if (!readerLetter || letterReader.hidden) return;
           const texture = readerLetter.paper.material.map;
           const reading = texture.userData.reading;
           const offset = clamp(letterReader.scrollTop / readerScale, 0, reading.maxScroll);
@@ -2918,11 +2922,12 @@
         });
 
         function updateLetterReader() {
-          const letter = feature.phase === 'hold' ? feature.letter : null;
+          const isFinal = finale.active && finale.phase === 'done';
+          const letter = isFinal ? finale : (!finale.active && feature.phase === 'hold' ? feature.letter : null);
           const reading = letter?.paper.material.map.userData.reading;
           const scrollable = reading && reading.maxScroll > 0;
           letterReader.hidden = !scrollable;
-          closeLetterBtn.hidden = !scrollable;
+          closeLetterBtn.hidden = !scrollable || isFinal;
           if (!scrollable) {
             if (letterReader.contains(document.activeElement) || document.activeElement === closeLetterBtn) {
               document.activeElement.blur();
@@ -2932,13 +2937,18 @@
           }
           camera.updateMatrixWorld();
           letter.paper.updateWorldMatrix(true, false);
-          const top = .3 + PAPER_H / 2;
-          readerTopLeft.set(-PAPER_W / 2 + 78 / LETTER_W * PAPER_W,
-            top - reading.top / LETTER_H * PAPER_H, 0)
-            .applyMatrix4(letter.paper.matrixWorld).project(camera);
-          readerBottomRight.set(PAPER_W / 2 - 78 / LETTER_W * PAPER_W,
-            top - (LETTER_H - 76) / LETTER_H * PAPER_H, 0)
-            .applyMatrix4(letter.paper.matrixWorld).project(camera);
+          if (isFinal) {
+            finalPaperPoint(78 / LETTER_W, reading.top / LETTER_H, readerTopLeft);
+            finalPaperPoint(1 - 78 / LETTER_W, (LETTER_H - 76) / LETTER_H, readerBottomRight);
+          } else {
+            const top = .3 + PAPER_H / 2;
+            readerTopLeft.set(-PAPER_W / 2 + 78 / LETTER_W * PAPER_W,
+              top - reading.top / LETTER_H * PAPER_H, 0);
+            readerBottomRight.set(PAPER_W / 2 - 78 / LETTER_W * PAPER_W,
+              top - (LETTER_H - 76) / LETTER_H * PAPER_H, 0);
+          }
+          readerTopLeft.applyMatrix4(letter.paper.matrixWorld).project(camera);
+          readerBottomRight.applyMatrix4(letter.paper.matrixWorld).project(camera);
           const bounds = canvas.getBoundingClientRect();
           const x = bounds.left + (readerTopLeft.x + 1) * bounds.width / 2;
           const y = bounds.top + (1 - readerTopLeft.y) * bounds.height / 2;
@@ -3166,6 +3176,7 @@
           finale.points.visible = true;
           finale.phase = 'farewell-burst';
           finale.endingAt = performance.now();
+          updateLetterReader();
         }
 
         finishJourneyBtn.addEventListener('click', event => {
@@ -4527,8 +4538,6 @@
             c.paper.material.opacity = letterOpacity;
             if (!opened) updateLetter(c);
           }
-          updateLetterReader();
-
           /* --- 冲击波 --- */
           if (shock.t < 1) {
             shock.t += dt * 1.35;
@@ -4549,6 +4558,7 @@
           /* --- 手部判定 --- */
           const now = performance.now();
           updateFinale(now);
+          updateLetterReader();
           const handAlive = handState.present && (now - handState.lastSeen < 500);
           const palmOpen = handAlive && handState.open;
 
