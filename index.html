@@ -95,7 +95,11 @@
       opacity: 0;
     }
 
-    .ui.finale .scene-letter {
+    .ui.finale .scene-letter,
+    .ui.orbit .hint,
+    .ui.orbit .cam,
+    .ui.orbit .title p,
+    .ui.orbit #pillHand {
       display: none;
     }
 
@@ -1073,9 +1077,9 @@
           这个冬天似乎与往常的冬天有些不同,出乎我的意料我的身边多了一个你.我以为我会在大学里一直与我的兄弟们一起度过,没想到像你说的,你像天使般的恶魔一样就这么闯进了我的生活,让我多了一份对待生活的乐趣.
           其实现在想想这个过程和结果都好梦幻,我们高中三年好像并不是很熟,我很庆幸我能够在大学里与你相知,相熟.相互喜欢.可能我上辈子拯救了银河系吧.我也会想为什么我在高中为什么没有和你相知,相熟,相互喜欢,我想也许是上辈子许愿这辈子不那么早遇见,不这么早去认识.
           我始终把你当作上天赐给我的礼物,所以我会始终珍惜你,一直陪着你.
-          王凌飞,我喜欢你,一直,所以以此信寄你永恒的爱以及自太古至永劫的思念.
+          王凌飞,我喜欢你,一直,我有时候笨笨的,很多话不会说,所以以此信寄你永恒的爱以及自太古至永劫的思念.
           愿你永远开心,温暖与好运常伴.
-                                                                喻子豪
+                                                                 喻子豪
       `;
 
       const CFG = {
@@ -1476,7 +1480,7 @@
         const treeGroup = new THREE.Group();
         scene.add(treeGroup);
 
-        const cBottom = new THREE.Color(0x0a7052);
+        const cBottom = new THREE.Color(0x0b996e);
         const cMid = new THREE.Color(0x22d99a);
         const cTop = new THREE.Color(0x9dffd8);
         const cGold = new THREE.Color(0xffc36b);
@@ -1488,11 +1492,13 @@
           const u = Math.random();
           const hy = CFG.TREE_H * (1 - Math.sqrt(1 - u));   // 底部更密
           const t = hy / CFG.TREE_H;
-          const tier = 1 + 0.055 * Math.sin(hy * 2.6);
+          // 松枝分层向外舒展，枝梢留出起伏的轮廓。
+          const a = Math.random() * Math.PI * 2;
+          const layer = t * 5.5 + .04 * Math.sin(a * 7);
+          const tier = 1 + .085 * Math.sin(layer * Math.PI * 2) + .035 * Math.sin(a * 13 + hy);
           const rMax = CFG.TREE_R * Math.pow(1 - t, 0.92) * tier;
           const fill = 0.52 + 0.48 * Math.sqrt(Math.random());
           const r = rMax * fill;
-          const a = Math.random() * Math.PI * 2;
 
           const p = [
             Math.cos(a) * r,
@@ -1521,24 +1527,139 @@
         });
         treeGroup.add(treePoints);
 
-        /* ---------- 3.5 螺旋彩灯 ---------- */
+        /* ---------- 3.5 金边缎带、灯串和星饰 ---------- */
+
+        // 缎带、灯串与星饰共用一条绕树的螺旋线。
+        const ribbonArc = Math.PI * 7.5;
+        function ribbonPath(t) {
+          const angle = t * ribbonArc - .5;
+          const h = .075 + t * .86;
+          const y = CFG.TREE_BASE_Y + h * CFG.TREE_H + .16 * Math.cos(angle * 3);
+          const radius = CFG.TREE_R * Math.pow(1 - h, .92) * 1.09 + .12;
+          const width = .39 - t * .19;
+          const drop = width * .65 + .28 * (1 - Math.cos(angle * 3));
+          return { angle, y, radius, width, drop };
+        }
+
+        const decorations = new THREE.Group();
+        treeGroup.add(decorations);
+        const ribbon = (function buildRibbon() {
+          const positions = [], uvs = [], indices = [];
+          const segments = 420;
+          for (let i = 0; i <= segments; i++) {
+            const { angle, y, radius, width } = ribbonPath(i / segments);
+            for (const v of [0, 1]) {
+              const dy = (v - .5) * width;
+              const r = radius - dy * (.4 + .3 * Math.sin(angle * 2));
+              positions.push(Math.cos(angle) * r, y + dy, Math.sin(angle) * r);
+              uvs.push(angle, v);
+            }
+            const j = i * 2;
+            if (i) indices.push(j - 2, j - 1, j, j, j - 1, j + 1);
+          }
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          geometry.setIndex(indices);
+          const material = new THREE.ShaderMaterial({
+            uniforms: { uTime: U.uTime, uOpacity: { value: 0 } },
+            vertexShader: `
+              varying vec2 vUv;
+              varying float vFacing;
+              void main() {
+                vUv = uv;
+                vec3 radial = normalize(vec3(position.x, 0., position.z));
+                vec4 mv = modelViewMatrix * vec4(position, 1.);
+                vFacing = dot(normalMatrix * radial, normalize(-mv.xyz));
+                gl_Position = projectionMatrix * mv;
+              }
+            `,
+            fragmentShader: `
+              uniform float uTime, uOpacity;
+              varying vec2 vUv;
+              varying float vFacing;
+              void main() {
+                float edge = min(vUv.y, 1. - vUv.y);
+                float sheen = .5 + .5 * cos(5. * vUv.x - uTime * .85 + vUv.y * 1.6);
+                vec3 satin = mix(vec3(.43, .01, .08), vec3(.94, .12, .2), sheen);
+                satin += vec3(.25, .18, .1) * pow(sin(vUv.y * 3.14159), 3.);
+                vec3 gold = mix(vec3(1., .58, .16), vec3(1., .97, .72), sheen);
+                vec3 color = mix(gold, satin, smoothstep(.08, .17, edge));
+                float sparkle = pow(.5 + .5 * cos(42. * vUv.x - uTime), 12.);
+                color += sparkle * (1. - smoothstep(.08, .28, edge)) * vec3(.4, .38, .32);
+                float front = smoothstep(-.48, .18, vFacing);
+                gl_FragColor = vec4(color, uOpacity * (.08 + .9 * front));
+              }
+            `,
+            transparent: true, depthWrite: false, side: THREE.DoubleSide
+          });
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.renderOrder = 3;
+          decorations.add(mesh);
+          return mesh;
+        })();
 
         const garlandPoints = buildSystem(CFG.GARLAND_COUNT, (i, n) => {
-          const t = (i + 0.5) / n;
-          const y = t * CFG.TREE_H * 0.97;
-          const ang = t * Math.PI * 2 * 5;
-          const r = CFG.TREE_R * Math.pow(1 - y / CFG.TREE_H, 0.92) * 1.02;
+          const { angle, y, radius, drop } = ribbonPath((i + .5) / n);
+          const r = radius + drop * .42;
           const p = [
-            Math.cos(ang) * r + rand(-0.045, 0.045),
-            y + CFG.TREE_BASE_Y + rand(-0.045, 0.045),
-            Math.sin(ang) * r + rand(-0.045, 0.045)
+            Math.cos(angle) * r,
+            y - drop,
+            Math.sin(angle) * r
           ];
           const warm = Math.random();
           const col = warm > 0.72 ? cWarm.clone() : cGold.clone();
           col.multiplyScalar(rand(0.62, 1.0));
-          return { p: p, c: [col.r, col.g, col.b], s: rand(0.17, 0.3), d: Math.random() };
+          return { p, c: [col.r, col.g, col.b], s: i % 12 ? rand(.18, .25) : .54 };
         });
         treeGroup.add(garlandPoints);
+        const thread = new THREE.Line(garlandPoints.geometry, new THREE.LineBasicMaterial({
+          color: 0xffcd6a, transparent: true, depthWrite: false
+        }));
+        thread.renderOrder = 3;
+        decorations.add(thread);
+
+        const starTexture = canvasTexture(256, 256, ctx => {
+          ctx.translate(128, 128);
+          const glow = ctx.createRadialGradient(0, 0, 6, 0, 0, 128);
+          glow.addColorStop(0, '#fff7bb');
+          glow.addColorStop(.4, 'rgba(255,175,46,.48)');
+          glow.addColorStop(1, 'rgba(255,157,28,0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(-128, -128, 256, 256);
+          const corners = Array.from({ length: 10 }, (_, i) => {
+            const a = i * Math.PI / 5, r = i % 2 ? 38 : 86;
+            return [Math.sin(a) * r, -Math.cos(a) * r];
+          });
+          const facets = ['#ffb63e', '#fff9cf', '#ffda78', '#e8821a', '#fff6a2'];
+          for (let i = 0; i < 10; i++) {
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(...corners[i]);
+            ctx.lineTo(...corners[(i + 1) % 10]);
+            ctx.fillStyle = facets[i % facets.length];
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#fff2b9';
+            ctx.stroke();
+          }
+        });
+        const treeStars = [];
+        function addTreeStar(angle, radius, y, size) {
+          const star = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: starTexture, transparent: true, depthWrite: false
+          }));
+          star.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+          star.renderOrder = 4;
+          decorations.add(star);
+          treeStars.push({ star, angle, size, topper: radius === 0 });
+        }
+        addTreeStar(0, 0, CFG.TREE_BASE_Y + CFG.TREE_H - .1, 1.65);
+        for (let i = 0; i < 11; i++) {
+          const valley = (i + .5) * Math.PI * 2 / 3;
+          const { angle, radius, y, drop } = ribbonPath((valley + .5) / ribbonArc);
+          addTreeStar(angle, radius + drop * .42, y - drop, .94 - i * .025);
+        }
 
         /* ---------- 3.6 树冠 3D 粒子立体爱心 ---------- */
 
@@ -2116,7 +2237,7 @@
 
           gifts.push({
             envelopeOnly: !!cfg.envelopeOnly,
-            obj: holder,
+            obj: holder, shell: ptsObj,
             aura: aura,
             burst: burst,
             orbit: new THREE.Vector3(Math.cos(cfg.a) * cfg.r, cfg.y, Math.sin(cfg.a) * cfg.r),
@@ -2265,7 +2386,7 @@
         const orbs = [];
 
         (function buildOrbs() {
-          const ORB_COUNT = 26;
+          const ORB_COUNT = 20;
           const ORB_COLORS = [0xffd27a, 0x8bffd0, 0x9fd8ff, 0xff9ecb, 0xfff3d0];
           const glowTex = haloTexture('rgba(255,255,255,0.95)', 'rgba(255,255,255,0.28)');
 
@@ -2339,11 +2460,11 @@
             const coneR = CFG.TREE_R * Math.pow(Math.max(1 - coneT, 0.04), 0.92);
             const orbitR = Math.max(0.55, coneR * rand(0.97, 1.13));
 
-            const orbR = rand(0.15, 0.29);
+            const orbR = rand(0.12, 0.22);
             const ang0 = i * 2.39996 + rand(-0.28, 0.28);
             const color = new THREE.Color(ORB_COLORS[i % ORB_COLORS.length]);
 
-            const n = 92;
+            const n = 54;
             const pos = new Float32Array(n * 3);
             const fog = new Float32Array(n * 3);
             const col = new Float32Array(n * 3);
@@ -2989,7 +3110,7 @@
         }
 
         function openNextGift(gift = gifts.find(item => !feature.viewed.has(item))) {
-          if (!intro.started || finale.active || finale.orbitUntil) return;
+          if (!intro.started || finale.active || finale.orbitUntil || finale.phase === 'orbit') return;
           if (feature.active) {
             if (feature.phase === 'hold') closeGift();
             else if (feature.phase === 'back') feature.pending = true;
@@ -3108,12 +3229,13 @@
           points: null, paper: null, digits: null, paperTargets: null,
           uniforms: null, frame: new THREE.Object3D(),
           direction: new THREE.Vector3(), count: 0,
-          endingAt: 0, burstMs: 1500, wordMs: 2400,
+          endingAt: 0, burstMs: 1500, wordMs: 2400, returnAt: 0,
+          hiddenPoints: [],
           cloudTargets: null, wordTargets: null
         };
         const FINAL_PAPER_W = 5.4;
         const FINAL_PAPER_H = 7.2;
-        const FAREWELL_TEXT = '永远想你!';
+        const FAREWELL_TEXT = '永远爱你!';
         const FAREWELL_W = 12.4;
         const FAREWELL_H = 3.6;
         const finishJourneyBtn = $('#finishJourney');
@@ -3207,9 +3329,70 @@
             finale.paper.visible = false;
             if (t >= 1 && finale.phase !== 'farewell') {
               finale.phase = 'farewell';
+              finale.returnAt = now + 3000;
               farewellAnnouncement.textContent = FAREWELL_TEXT;
             }
           }
+        }
+
+        /* 结尾把打开的包装挂到对应信纸下方，随信纸一起面向镜头。 */
+        function showOpenedGift(letter) {
+          const g = letter.gift;
+          const bottom = .3 - letter.paperHeight / 2;
+          letter.paper.position.y = .45;
+          if (g.envelopeOnly) {
+            letter.envelope.visible = true;
+            letter.envelope.scale.setScalar(.58);
+            letter.envelope.position.set(0, bottom - .08, -.12);
+            return;
+          }
+
+          // 盒盖沿左上边缘翻开，复用原礼盒的粒子和丝带颜色。
+          const shell = g.shell;
+          const pos = shell.geometry.attributes.position;
+          const half = g.base.edge / 2;
+          const angle = Math.PI * .72;
+          for (let i = 0; i < pos.count; i++) {
+            if (Math.abs(pos.getY(i) - half) > .0001) continue;
+            const offset = pos.getX(i) + half;
+            pos.setXY(i, -half + Math.cos(angle) * offset, half + Math.sin(angle) * offset);
+          }
+          pos.needsUpdate = true;
+          g.burst.value = 0;
+          shell.scale.set(1.14, .85, 1.14);
+          shell.rotation.set(.35, -.28, 0);
+          shell.position.set(0, bottom - .22, 0);
+          letter.mesh.add(shell);
+        }
+
+        function returnToTree() {
+          finale.active = false;
+          finale.phase = 'orbit';
+          state.exploded = false;
+          state.progress = state.target = 0;
+          for (const obj of finale.hiddenPoints) obj.visible = true;
+          finale.hiddenPoints.length = 0;
+          fireworkTrails.mesh.visible = true;
+
+          scene.remove(finale.points, finale.paper);
+          finale.paper.material.map.dispose();
+          for (const obj of [finale.points, finale.paper]) {
+            obj.geometry.dispose();
+            obj.material.dispose();
+          }
+          finale.points = finale.paper = finale.uniforms = null;
+          finale.digits = finale.paperTargets = finale.cloudTargets = finale.wordTargets = null;
+
+          for (const letter of letters) {
+            letter.gift.angle = letter.gift.letterIndex * Math.PI * 2 / letters.length;
+            showOpenedGift(letter);
+          }
+          detectRunning = cameraActive = false;
+          videoEl.srcObject?.getTracks().forEach(track => track.stop());
+          videoEl.srcObject = null;
+          uiEl.classList.replace('finale', 'orbit');
+          document.body.classList.remove('finale-mode');
+          farewellAnnouncement.textContent = '礼盒和信件已全部打开，正围绕圣诞树旋转';
         }
 
         function finalPaperPoint(u, v, out) {
@@ -3330,6 +3513,7 @@
               sizes[cursor] = a.aSize ? a.aSize.getX(i) : .09;
               alpha[cursor] = opacity;
             }
+            if (obj.visible) finale.hiddenPoints.push(obj);
             obj.visible = false;
           }
           return { count, pos, colors, sizes, alpha };
@@ -3983,7 +4167,7 @@
         const pillHand = $('#pillHand');
 
         function explode(reason) {
-          if (state.exploded || finale.active) return;
+          if (state.exploded || finale.active || finale.phase === 'orbit') return;
           state.exploded = true;
           state.target = 1;
           state.lastTrigger = performance.now();
@@ -4403,6 +4587,9 @@
         function animate() {
           requestAnimationFrame(animate);
 
+          const now = performance.now();
+          if (finale.phase === 'farewell' && now >= finale.returnAt) returnToTree();
+          const finalOrbit = finale.phase === 'orbit';
           const dt = Math.min(clock.getDelta(), 0.06);
           elapsed += dt;
 
@@ -4449,6 +4636,20 @@
 
           /* --- 树体缓慢自转 --- */
           treeGroup.rotation.y += dt * 0.055;
+          const decorOpacity = propIn * clamp(1 - state.progress * 2, 0, 1);
+          decorations.visible = !finale.active && decorOpacity > .001;
+          if (decorations.visible) {
+            ribbon.material.uniforms.uOpacity.value = decorOpacity;
+            thread.material.opacity = .58 * decorOpacity;
+            for (const { star, angle, size, topper } of treeStars) {
+              const pulse = Math.sin(elapsed * 2.2 + angle * 1.7);
+              const front = Math.sin(angle - treeGroup.rotation.y + yaw);
+              const facing = topper ? 1 : clamp(.68 + front, .12, 1);
+              star.material.opacity = decorOpacity * facing * (.9 + .1 * pulse);
+              star.material.rotation = .1 * Math.sin(elapsed + angle);
+              star.scale.setScalar(size * (1 + .08 * pulse));
+            }
+          }
 
           /* --- 树冠 3D 立体爱心（自转 + 心跳） --- */
           heartGroup.rotation.y = Math.sin(elapsed * 0.42) * 0.62 * (1 - state.progress * 0.6);
@@ -4465,11 +4666,25 @@
           /* --- 礼盒及其信纸共用绕树轨道，选中后从轨道飞到中央 --- */
           updateFeature(dt);
 
+          const halfWidth = dist * Math.tan(camera.fov * Math.PI / 360) * camera.aspect;
+          const orbitLimit = Math.max(3.6, halfWidth - 1.8);
           for (let i = 0; i < gifts.length; i++) {
             const g = gifts[i];
-            g.angle += dt * g.base.sp;
-            const gy = g.base.y + Math.sin(elapsed * 0.7 + g.phase) * 0.22;
-            g.orbit.set(Math.cos(g.angle) * g.base.r, gy, Math.sin(g.angle) * g.base.r);
+            g.angle += dt * (finalOrbit ? .16 : g.base.sp);
+            const bob = Math.sin(elapsed * .7 + g.phase) * .16;
+            if (finalOrbit) {
+              // 在相机坐标中补偿透视，近处的图片仍放大，但不会挤到画面边缘。
+              const angle = g.angle + yaw;
+              const depth = Math.sin(angle) * 4.9;
+              const perspective = 1 - depth / dist;
+              const x = Math.cos(angle) * Math.min(7.6, orbitLimit);
+              const y = -1.3 - 3.65 * Math.sin(angle) + bob;
+              g.orbit.set(x * perspective, y * perspective, depth).applyQuaternion(camera.quaternion);
+              g.orbit.y += 4.15;
+            } else {
+              const r = Math.min(g.base.r, orbitLimit);
+              g.orbit.set(Math.cos(g.angle) * r, g.base.y + bob, Math.sin(g.angle) * r);
+            }
 
             if (g.flyEase > 0.001) {
               stagePosition(stageVec);
@@ -4532,7 +4747,10 @@
             const viewHeight = 2 * Math.tan(camera.fov * Math.PI / 360) * (dl - push);
             const fit = Math.min(1.5, viewHeight * .64 / 3.7, viewHeight * camera.aspect * .78 / 2.9);
             const readingScale = (0.42 + 0.58 * rv) * fit;
-            const orbitScale = g.base.edge / (opened ? PAPER_W : 2.9);
+            // 展开的照片和图文信等比放大，阅读时仍按可视区域适配。
+            const orbitScale = opened
+              ? g.base.edge / PAPER_W * (g.envelopeOnly ? 1.55 : 1.35)
+              : g.base.edge / 2.9;
             const scale = orbiting ? lerp(orbitScale, readingScale, g.flyEase) : readingScale;
             c.mesh.scale.setScalar(scale * letterIn);
             c.paper.material.opacity = letterOpacity;
@@ -4556,7 +4774,6 @@
           }
 
           /* --- 手部判定 --- */
-          const now = performance.now();
           updateFinale(now);
           updateLetterReader();
           const handAlive = handState.present && (now - handState.lastSeen < 500);
@@ -4619,7 +4836,7 @@
               hold: '信件已展开', back: '信纸飞回轨道'
             };
             sceneTxt = letterStatus[feature.phase] + ' · 树保持炸开';
-          } else if (finale.orbitUntil) {
+          } else if (finale.orbitUntil || finalOrbit) {
             sceneTxt = gifts.length + ' 份心意已归位 · 绕树旋转';
           } else if (giftGraceUntil) {
             const left = Math.max(1, Math.ceil((giftGraceUntil - now) / 1000));
