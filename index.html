@@ -58,7 +58,8 @@
       transition: opacity 1.2s ease;
     }
 
-    body.finale-mode .vignette {
+    body.finale-mode .vignette,
+    body:has(.ui.reading-letter) .vignette {
       opacity: .16;
     }
 
@@ -103,7 +104,12 @@
       display: none;
     }
 
-    .ui.reading-letter .scene-letter {
+    .ui.reading-letter .scene-letter,
+    .ui.reading-letter .title p,
+    .ui.reading-letter .hint,
+    .ui.reading-letter .cam,
+    .ui.reading-letter #pillHand,
+    .ui.letter-ready #pillHand {
       visibility: hidden;
       opacity: 0;
     }
@@ -114,10 +120,10 @@
       bottom: max(clamp(18px, 3.4vw, 46px), env(safe-area-inset-bottom));
       max-width: calc(100vw - 32px);
       padding: 14px 24px;
-      border: 1px solid rgba(255, 214, 158, .52);
+      border: 1px solid #d9b472;
       border-radius: 999px;
-      background: linear-gradient(135deg, rgba(255, 205, 150, .15), rgba(139, 255, 208, .06));
-      color: #ffe9c9;
+      background: linear-gradient(135deg, #205348, #092d2a);
+      color: #fff0cf;
       font: 400 clamp(12px, 1.1vw, 14px) var(--ui);
       letter-spacing: .12em;
       line-height: 1.5;
@@ -172,8 +178,8 @@
     }
 
     .letter-reader:focus-visible {
-      outline: 1px solid rgba(129, 94, 45, .5);
-      outline-offset: 4px;
+      outline: none;
+      box-shadow: 2px 0 rgba(167, 125, 56, .42);
     }
 
     .letter-reader .farewell-announcement {
@@ -2473,9 +2479,9 @@
 
         const LETTER_W = 768;
         const LETTER_H = 1024;
-        const LETTER_PHOTO_TOP = 48;
-        const LETTER_PHOTO_WIDTH = 540;
-        const LETTER_PHOTO_HEIGHT = 476;
+        const LETTER_PHOTO_TOP = 92;
+        const LETTER_PHOTO_WIDTH = 504;
+        const LETTER_PHOTO_HEIGHT = 340;
         const PAPER_W = 2.55;
         const PAPER_H = 3.4;
 
@@ -2523,6 +2529,68 @@
           return tex;
         }
 
+        // 纸张和相框共用松枝、冬青果与烫金星芒。
+        function pineCorner(ctx, x, y, size, rotation) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(rotation);
+          ctx.scale(size, size);
+          ctx.lineCap = 'round';
+          for (const angle of [.12, .54, 1.06, 1.45]) {
+            ctx.save();
+            ctx.rotate(angle);
+            const length = angle < .5 || angle > 1.3 ? 88 : 58;
+            ctx.strokeStyle = '#986631';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(length, 0); ctx.stroke();
+            for (let i = 5; i < length; i += 4) {
+              const d = 12 * (1 - i / length) + 4;
+              ctx.strokeStyle = i % 3 ? '#286052' : '#668668';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.moveTo(i + d, -d * .75); ctx.lineTo(i, 0); ctx.lineTo(i + d, d * .75);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+          for (const [bx, by] of [[0, 0], [15, 3], [5, 15]]) {
+            const berry = ctx.createRadialGradient(bx - 3, by - 3, 0, bx, by, 8);
+            berry.addColorStop(0, '#ffb495'); berry.addColorStop(.36, '#c73240'); berry.addColorStop(1, '#861927');
+            ctx.fillStyle = berry;
+            ctx.beginPath(); ctx.arc(bx, by, 7.8, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        function goldStar(ctx, x, y, r) {
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const a = Math.PI * i / 4, d = i % 2 ? r * .29 : r;
+            ctx.lineTo(x + Math.sin(a) * d, y - Math.cos(a) * d * 1.25);
+          }
+          ctx.closePath(); ctx.fill();
+        }
+
+        function stationery(ctx, w, h) {
+          ctx.save();
+          ctx.strokeStyle = '#ba8c49';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(24, 24, w - 48, h - 48);
+          ctx.lineWidth = 1;
+          ctx.strokeRect(31, 31, w - 62, h - 62);
+          pineCorner(ctx, 37, 36, 1.15, 0);
+          pineCorner(ctx, w - 37, h - 36, 1.15, Math.PI);
+          ctx.fillStyle = '#b18442';
+          for (const y of [56, h - 50]) {
+            goldStar(ctx, w / 2, y, 12);
+            for (const dir of [-1, 1]) {
+              goldStar(ctx, w / 2 + dir * 26, y, 5);
+              ctx.fillRect(w / 2 + dir * 42, y, dir * 84, 1.6);
+            }
+          }
+          ctx.restore();
+        }
+
         /* 自定义图片等比例居中显示；其余礼盒继续绘制礼物插画。 */
         function drawLetterGift(ctx, index) {
           const img = letterImages[index];
@@ -2531,7 +2599,17 @@
             const width = img.naturalWidth * scale;
             const height = img.naturalHeight * scale;
             const y = LETTER_PHOTO_TOP + (LETTER_PHOTO_HEIGHT - height) / 2;
-            ctx.drawImage(img, (LETTER_W - width) / 2, y, width, height);
+            const x = (LETTER_W - width) / 2;
+            ctx.save();
+            ctx.shadowColor = '#693e222b';
+            ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+            ctx.fillStyle = '#fffdf7';
+            ctx.fillRect(x - 12, y - 12, width + 24, height + 24);
+            ctx.restore();
+            ctx.strokeStyle = '#c39856';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x - 7, y - 7, width + 14, height + 14);
+            ctx.drawImage(img, x, y, width, height);
             return;
           }
           const x = LETTER_W / 2;
@@ -2616,7 +2694,9 @@
           return z;
         }
 
-        function drawFinalPaperSurface(ctx, w, h) {
+        function drawFinalPaperSurface(ctx, width, height) {
+          // 只在较小的网格上计算折痕明暗，纸纤维和文字仍按完整分辨率绘制。
+          const w = Math.ceil(width / 3), h = Math.ceil(height / 3);
           const stride = w + 2;
           const relief = new Float32Array(stride * (h + 2));
           for (let y = 0; y < h + 2; y++) {
@@ -2635,7 +2715,7 @@
               const ny = (relief[at + stride] - relief[at - stride]) * h * .5;
               const normal = Math.sqrt(nx * nx + ny * ny + 1);
               const light = (-.45 * nx + .60 * ny + .66) / normal;
-              const shade = 1 + (light - .66) * .36;
+              const shade = 1 + (light - .66) * .20;
               const u = x / w, v = y / h;
               const edge = Math.pow(Math.abs(u - .5) * 2, 6) + Math.pow(Math.abs(v - .5) * 2, 8);
               const cloud = Math.sin(u * 17 + Math.sin(v * 8)) * Math.cos(v * 21 - u * 7) * .8;
@@ -2650,11 +2730,11 @@
             }
           }
           surface.putImageData(pixels, 0, 0);
-          ctx.drawImage(cv, 0, 0);
+          ctx.drawImage(cv, 0, 0, width, height);
           // 少量细长纸纤维，只有近看才可见，不影响文字辨认。
           ctx.lineWidth = .45;
           for (let i = 0; i < 1500; i++) {
-            const x = Math.random() * w, y = Math.random() * h;
+            const x = Math.random() * width, y = Math.random() * height;
             ctx.strokeStyle = i % 2 ? 'rgba(120,95,58,.055)' : 'rgba(255,255,247,.23)';
             ctx.beginPath(); ctx.moveTo(x, y);
             ctx.lineTo(x + rand(-1, 1), y + rand(1.5, 5)); ctx.stroke();
@@ -2663,15 +2743,19 @@
 
         function makePhotoTexture(index) {
           const image = letterImages[index];
-          const border = 16;
+          const border = 26;
           const width = image ? image.naturalWidth : LETTER_W - border * 2;
           const height = image ? image.naturalHeight : LETTER_H - border * 2;
-          const fit = Math.min((LETTER_W - border * 2) / width, (LETTER_H - border * 2) / height);
+          const fit = Math.min((LETTER_W - border * 2) / width, (LETTER_H - border * 3) / height);
           const photoWidth = Math.max(1, Math.round(width * fit));
           const photoHeight = Math.max(1, Math.round(height * fit));
-          const texture = canvasTexture(photoWidth + border * 2, photoHeight + border * 2, (ctx, w, h) => {
+          const texture = canvasTexture(photoWidth + border * 2, photoHeight + border * 3, (ctx, w, h) => {
             ctx.fillStyle = '#fff9ed';
             ctx.fillRect(0, 0, w, h);
+            ctx.strokeStyle = '#c99e57'; ctx.lineWidth = 2;
+            ctx.strokeRect(12, 12, w - 24, h - 24);
+            ctx.fillStyle = '#ba8c49';
+            goldStar(ctx, w / 2, h - 27, 10);
             if (image) {
               ctx.drawImage(image, border, border, photoWidth, photoHeight);
             } else {
@@ -2684,10 +2768,11 @@
               ctx.font = '22px sans-serif';
               ctx.fillText(LETTER_IMAGE_PATHS[index], w / 2, h / 2 + 26);
             }
+            pineCorner(ctx, w - 22, h - 24, .72, Math.PI);
           });
           texture.userData.paperSize = {
             width: (photoWidth + border * 2) / LETTER_W * PAPER_W,
-            height: (photoHeight + border * 2) / LETTER_H * PAPER_H
+            height: (photoHeight + border * 3) / LETTER_H * PAPER_H
           };
           texture.userData.reading = { maxScroll: 0 };
           return texture;
@@ -2697,9 +2782,9 @@
           let reading;
           const texture = canvasTexture(LETTER_W, LETTER_H, (ctx, w, h) => {
             const paper = ctx.createLinearGradient(0, 0, w, h);
-            paper.addColorStop(0, '#f7efd9');
-            paper.addColorStop(.5, '#f4e9cd');
-            paper.addColorStop(1, '#e9d9b4');
+            paper.addColorStop(0, '#fffdf4');
+            paper.addColorStop(.5, '#fff8e8');
+            paper.addColorStop(1, '#f6e7c7');
             ctx.fillStyle = paper;
             roundRect(ctx, 2, 2, w - 4, h - 4, 9);
             ctx.fill();
@@ -2717,22 +2802,25 @@
             ctx.fillStyle = edge;
             ctx.fillRect(0, 0, w, h);
             if (index === -1 && !showGift) drawFinalPaperSurface(ctx, w, h);
+            stationery(ctx, w, h);
 
             /* 礼盒信件从照片或插画下方排版；最终信纸从顶部排版。 */
-            let textTop = 100;
+            let textTop = 96;
             if (showGift) {
               drawLetterGift(ctx, index);
               textTop = letterImages[index] ? LETTER_PHOTO_TOP + LETTER_PHOTO_HEIGHT + 32 : 326;
             }
-            const fontSize = showGift ? 28 : 30;
-            const lineHeight = showGift ? 42 : 49;
-            ctx.font = `${fontSize}px "Songti SC", "STSong", "SimSun", serif`;
+            const fontSize = showGift ? 35 : 36;
+            const lineHeight = showGift ? 52 : 56;
+            const font = `${fontSize}px "STKaiti", "KaiTi", "Songti SC", "SimSun", serif`;
+            ctx.font = font;
             ctx.textBaseline = 'top';
             const lines = [];
-            for (const paragraph of text.replace(/\r\n?/g, '\n').split('\n')) {
-              let line = '';
-              for (const char of paragraph) {
-                if (line && ctx.measureText(line + char).width > w - 156) {
+            const paragraphs = text.trim().split(/\r?\n/);
+            for (const [n, paragraph] of paragraphs.entries()) {
+              let line = !showGift && n > 0 && n < paragraphs.length - 1 ? '　　' : '';
+              for (const char of paragraph.trim()) {
+                if (line && ctx.measureText(line + char).width > w - 156 && !/[，。！？、,.!?]/.test(char)) {
                   lines.push(line);
                   line = '';
                 }
@@ -2758,13 +2846,15 @@
                 ctx.beginPath();
                 ctx.rect(78, textTop, w - 156, height);
                 ctx.clip();
-                ctx.font = `${fontSize}px "Songti SC", "STSong", "SimSun", serif`;
+                ctx.font = font;
                 ctx.textBaseline = 'top';
-                ctx.fillStyle = '#5e4934';
                 const firstLine = Math.max(0, Math.floor(this.offset / lineHeight) - 1);
                 const lastLine = Math.min(lines.length, Math.ceil((this.offset + height) / lineHeight));
                 for (let i = firstLine; i < lastLine; i++) {
-                  ctx.fillText(lines[i], 78, textTop + 10 + i * lineHeight - this.offset);
+                  const signature = !showGift && i === lines.length - 1;
+                  ctx.fillStyle = signature ? '#972f39' : '#142f27';
+                  ctx.textAlign = signature ? 'right' : 'left';
+                  ctx.fillText(lines[i], signature ? w - 78 : 78, textTop + 10 + i * lineHeight - this.offset, w - 156);
                 }
                 ctx.restore();
               }
@@ -2835,6 +2925,102 @@
           });
         }
 
+        // 近景的信封有独立的内衬、前袋和翻盖。远景仍由原来的粒子绘制。
+        function envelopeTexture(part) {
+          return canvasTexture(928, part === 'lid' ? 400 : 608, (ctx, w, h) => {
+            function panel(path, top, bottom) {
+              const gradient = ctx.createLinearGradient(0, 0, 0, h);
+              gradient.addColorStop(0, top); gradient.addColorStop(1, bottom);
+              ctx.beginPath();
+              for (const [x, y] of path) ctx.lineTo(x, y);
+              ctx.closePath();
+              ctx.fillStyle = gradient; ctx.fill();
+              ctx.strokeStyle = '#e6c383'; ctx.lineWidth = 4; ctx.stroke();
+            }
+            if (part === 'lining') {
+              panel([[0, 0], [w, 0], [w, h], [0, h]], '#092820', '#297363');
+              ctx.fillStyle = '#f9d69988';
+              for (let y = 26; y < h; y += 48) {
+                for (let x = 28 + (y % 96); x < w; x += 96) goldStar(ctx, x, y, 6);
+              }
+            } else if (part === 'pocket') {
+              const fold = [w / 2, 416];
+              panel([[0, 0], fold, [0, h]], '#22594c', '#153b33');
+              panel([[w, 0], fold, [w, h]], '#19483f', '#143d34');
+              panel([[0, h], [w / 2, 298], [w, h]], '#296958', '#123b33');
+              ctx.fillStyle = '#f4cc83';
+              for (let i = -2; i <= 2; i++) goldStar(ctx, w / 2 + i * 38, h - 63, i ? 6 : 14);
+              ctx.fillRect(25, h - 25, w - 50, 2);
+            } else {
+              panel([[0, 0], [w, 0], [w / 2, h]], '#357865', '#0c342e');
+              ctx.beginPath();
+              ctx.moveTo(44, 12); ctx.lineTo(w / 2, h - 26); ctx.lineTo(w - 44, 12);
+              ctx.lineWidth = 2; ctx.stroke();
+              ctx.fillStyle = '#ffe0a1';
+              for (let i = -3; i <= 3; i++) goldStar(ctx, w / 2 + i * 57, 82 + i * i * 6, i ? 7 : 20);
+            }
+          });
+        }
+
+        const envelopeMaps = {
+          lining: envelopeTexture('lining'),
+          pocket: envelopeTexture('pocket'),
+          lid: envelopeTexture('lid'),
+          wax: canvasTexture(256, 256, ctx => {
+            ctx.translate(128, 124);
+            const wax = ctx.createRadialGradient(-40, -52, 4, 0, 0, 112);
+            wax.addColorStop(0, '#f96c59'); wax.addColorStop(.65, '#ba2336'); wax.addColorStop(1, '#650e21');
+            ctx.fillStyle = wax;
+            ctx.shadowColor = '#120807aa'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 9;
+            ctx.beginPath();
+            for (let i = 0; i <= 100; i++) {
+              const a = i * Math.PI / 50, r = 108 + Math.sin(a * 9) * 3 + Math.cos(a * 5) * 4;
+              ctx.lineTo(r * Math.cos(a), r * Math.sin(a));
+            }
+            ctx.fill();
+            ctx.shadowBlur = 2; ctx.shadowOffsetY = 3;
+            ctx.lineWidth = 6; ctx.strokeStyle = '#fb8064';
+            ctx.beginPath(); ctx.arc(0, 0, 88, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#ffdf9b';
+            ctx.beginPath(); ctx.moveTo(0, 54);
+            ctx.bezierCurveTo(-105, -17, -29, -82, 0, -37);
+            ctx.bezierCurveTo(29, -82, 105, -17, 0, 54);
+            ctx.fill();
+          })
+        };
+
+        function addEnvelopeLayer(parent, map, w, h, y, z, order) {
+          const layer = new THREE.Mesh(new THREE.PlaneGeometry(w, h), letterMaterial(map));
+          layer.position.set(0, y, z);
+          layer.renderOrder = order;
+          layer.visible = false;
+          parent.add(layer);
+          return layer;
+        }
+
+        // 拆开火漆时，金色星芒从封口散出并随信纸升起。
+        const glintMap = canvasTexture(64, 64, ctx => {
+          ctx.fillStyle = '#fff6c6'; ctx.shadowColor = '#ffb638'; ctx.shadowBlur = 9;
+          goldStar(ctx, 32, 32, 21);
+        });
+        const glints = Array.from({ length: 28 }, (_, i) => {
+          const star = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: glintMap, depthWrite: false, blending: THREE.AdditiveBlending
+          }));
+          star.renderOrder = 9;
+          return { star, angle: i * 2.4, speed: rand(.76, 1.25), size: rand(.08, .24) };
+        });
+
+        const letterShade = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+          uniforms: { opacity: { value: 0 } },
+          vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+          fragmentShader: 'uniform float opacity; void main() { gl_FragColor = vec4(.005, .025, .027, opacity); }',
+          transparent: true, depthTest: false, depthWrite: false
+        }));
+        letterShade.frustumCulled = false;
+        letterShade.renderOrder = 3.5;
+        scene.add(letterShade);
+
         const letters = [];
         gifts.forEach((gift, i) => {
           const group = new THREE.Group();
@@ -2864,11 +3050,15 @@
           const flapMesh = envelopePanel([flapCorners],
             flapCorners.map((corner, j) => [corner, flapCorners[(j + 1) % 3]]), 4, true);
           flap.add(flapMesh);
+          const lining = addEnvelopeLayer(envelope, envelopeMaps.lining, 2.9, 1.9, 0, -.05, 4);
+          const pocket = addEnvelopeLayer(envelope, envelopeMaps.pocket, 2.9, 1.9, 0, .08, 6);
+          const lid = addEnvelopeLayer(flap, envelopeMaps.lid, 2.9, 1.25, -.625, .024, 7);
+          const wax = addEnvelopeLayer(envelope, envelopeMaps.wax, .56, .56, -.15, .15, 8);
 
           const texture = gift.envelopeOnly ? makePhotoTexture(i) : makeLetterTexture(i);
           const paperWidth = texture.userData.paperSize?.width || PAPER_W;
           const paperHeight = texture.userData.paperSize?.height || PAPER_H;
-          const paper = new THREE.Mesh(new THREE.PlaneGeometry(paperWidth, paperHeight), letterMaterial(texture));
+          const paper = new THREE.Mesh(new THREE.PlaneGeometry(paperWidth, paperHeight, 1, 28), letterMaterial(texture));
           paper.visible = false;
           group.add(paper);
           // 信封前片在抽出前遮住信纸；抽出后信纸写入深度，遮住整个信封。
@@ -2877,35 +3067,67 @@
           paper.renderOrder = 5;
           front.renderOrder = 6;
           letters.push({
-            mesh: group, envelope, flap, paper, paperHeight, gift,
+            mesh: group, envelope, flap, paper, paperHeight, gift, wax,
+            panels: [lining, pocket, lid], particles: [back, front, flapMesh],
             reveal: gift.envelopeOnly ? 1 : 0, flapOpen: 0, extract: 0
           });
         });
 
         function updateLetter(letter) {
           const t = letter.extract;
+          const smooth = THREE.MathUtils.smoothstep;
+          const focus = smooth(letter.gift.flyEase * letter.reveal, .48, .94);
+          const unseal = smooth(letter.flapOpen, 0, .16);
+          const open = smooth(letter.flapOpen, .1, 1);
+          const hideEase = smooth(t, .48, .96);
+          const opacity = focus * (1 - hideEase);
+          for (const panel of letter.panels) {
+            panel.visible = opacity > .001;
+            panel.material.opacity = opacity;
+          }
+          for (const points of letter.particles) points.visible = focus < .99 || t >= 1;
+          letter.wax.visible = opacity > .001 && unseal < 1;
+          letter.wax.material.opacity = opacity * (1 - unseal);
+          letter.wax.rotation.z = -.4 * unseal;
+          letter.wax.scale.setScalar(1 + .32 * unseal);
+          letter.wax.position.z = .15 + .45 * unseal;
+          if (letter === feature.letter) {
+            const age = letter.flapOpen * .54 + t * .66;
+            for (const { star, angle, speed, size } of glints) {
+              const p = clamp((age - .04) * speed, 0, 1);
+              star.visible = p > 0 && p < 1 && t < 1;
+              if (!star.visible) continue;
+              const spread = 1 - Math.pow(1 - p, 3);
+              star.position.set(Math.cos(angle) * spread * 1.7,
+                -.15 + Math.sin(angle) * spread * 1.18 + p * 1.2, .45 + .3 * p);
+              star.scale.setScalar(size * Math.sin(p * Math.PI));
+              star.material.rotation = angle + p * 2;
+            }
+          }
           letter.paper.visible = t > .001;
-          letter.flap.rotation.x = -Math.PI * letter.flapOpen;
-          letter.flap.position.z = lerp(.075, -.085, letter.flapOpen);
-          /* 抽信后把信封缩到纸张轮廓以内，完整藏在纸后方。 */
-          const hide = clamp((t - .4) / .6, 0, 1);
-          const hideEase = hide * hide * (3 - 2 * hide);
-          letter.envelope.scale.setScalar(1 - .18 * hideEase);
-          letter.envelope.position.set(0, -.2 * hideEase, -.12 * hideEase);
-          letter.paper.position.z = .01 + .25 * hideEase;
-
-          /* 只绘制信封底边以上的纸张部分，防止纸从信封下方穿出来。
-             UV 随裁切同步变化，因此看到的是整张纸向上抽出，而不是拉长图片。 */
-          const center = lerp(-1.02, .3, t);
+          letter.flap.rotation.x = -Math.PI * open;
+          letter.flap.position.z = lerp(.11, -.085, open);
+          letter.envelope.scale.setScalar(1 - .26 * hideEase);
+          letter.envelope.position.set(0, -.42 * open - .94 * t, -.32 * hideEase);
+          letter.envelope.rotation.z = -.065 * hideEase;
+          if (t === 0) return;
+          // 抽出时只显示袋口以上的纸张，离开袋口后轻轻回落、铺平。
+          const lift = Math.sin(Math.PI * t);
+          const center = lerp(-.76 - letter.paperHeight / 2, .3, t) + .52 * lift;
           const fullBottom = center - letter.paperHeight / 2;
           const top = center + letter.paperHeight / 2;
-          const bottom = Math.min(top, Math.max(fullBottom, lerp(-.88, -1.5, hideEase)));
+          const bottom = Math.min(top, Math.max(fullBottom, letter.envelope.position.y - .86));
+          letter.paper.rotation.z = .035 * lift;
+          letter.paper.position.z = .01 + .25 * hideEase;
           const positions = letter.paper.geometry.attributes.position;
           const uvs = letter.paper.geometry.attributes.uv;
-          for (let i = 0; i < 4; i++) {
-            const upper = i < 2;
-            positions.setY(i, upper ? top : bottom);
-            uvs.setY(i, upper ? 1 : (bottom - fullBottom) / letter.paperHeight);
+          for (let i = 0; i < positions.count; i++) {
+            const row = Math.floor(i / 2) / (positions.count / 2 - 1);
+            const y = lerp(top, bottom, row);
+            const curl = smooth(y - letter.envelope.position.y, .32, 1.55);
+            positions.setY(i, y);
+            positions.setZ(i, .23 * lift * curl * curl);
+            uvs.setY(i, (y - fullBottom) / letter.paperHeight);
           }
           positions.needsUpdate = true;
           uvs.needsUpdate = true;
@@ -2974,7 +3196,7 @@
           const reading = letter?.paper.material.map.userData.reading;
           const scrollable = reading && reading.maxScroll > 0;
           letterReader.hidden = !scrollable;
-          closeLetterBtn.hidden = !scrollable || isFinal;
+          closeLetterBtn.hidden = !reading?.text || isFinal;
           if (!scrollable) {
             if (letterReader.contains(document.activeElement) || document.activeElement === closeLetterBtn) {
               document.activeElement.blur();
@@ -3022,6 +3244,7 @@
 
         /* 信纸归位后的保护期：3 秒内暂停手势合拢，结束后恢复手势控制 */
         const GIFT_GRACE_MS = 3000;
+        const FINAL_LETTER_DELAY_MS = 2500;
         let giftGraceUntil = 0;
 
         /* 只有圣诞树处于「炸开成雾团」的状态，礼盒才允许被拆开 */
@@ -3035,7 +3258,7 @@
         }
 
         function openNextGift(gift = gifts.find(item => !feature.viewed.has(item))) {
-          if (!intro.started || finale.active || finale.phase === 'orbit') return;
+          if (!intro.started || finale.phase !== 'idle') return;
           if (feature.active) {
             if (feature.phase === 'hold') closeGift();
             else if (feature.phase === 'back') feature.pending = true;
@@ -3057,6 +3280,10 @@
           feature.t = 0;
           feature.gift = g;
           feature.letter = letters[g.letterIndex];
+          for (const { star } of glints) {
+            star.visible = false;
+            feature.letter.mesh.add(star);
+          }
         }
 
         function closeGift() {
@@ -3096,7 +3323,7 @@
               feature.t = 0;
             }
           } else if (feature.phase === 'envelope') {
-            feature.t = Math.min(1, feature.t + dt / 0.9);
+            feature.t = Math.min(1, feature.t + dt / 1.1);
             g.flyEase = 1;
             g.burst.value = 1;
             c.reveal = 1;
@@ -3120,7 +3347,7 @@
             }
           } else if (feature.phase === 'hold') {
             feature.t += dt;
-            if (c.paper.material.map.userData.reading.maxScroll === 0 && feature.t > 4.8) closeGift();
+            if (!c.paper.material.map.userData.reading.text && feature.t > 4.8) closeGift();
           } else if (feature.phase === 'back') {
             feature.t = Math.min(1, feature.t + dt / 1.05);
             const e = feature.t * feature.t * (3 - 2 * feature.t);
@@ -3132,9 +3359,12 @@
               feature.gift = null;
               feature.letter = null;
 
-              /* 最后一份礼物归位时，场景粒子直接汇成信纸。 */
+              /* 全部归位后留一段安静的环绕时间，不显示倒计时。 */
               if (feature.viewed.size === gifts.length) {
-                startFinale();
+                feature.pending = false;
+                finale.phase = 'pause';
+                finale.showAt = performance.now() + FINAL_LETTER_DELAY_MS;
+                uiEl.classList.add('finale');
               } else if (feature.pending) {
                 feature.pending = false;
                 openNextGift();
@@ -3148,7 +3378,7 @@
         /* ---------- 3.8c 结尾：原场景粒子 → 最后一封信 ---------- */
 
         const finale = {
-          active: false, phase: 'idle', startedAt: 0, paperMs: 2600,
+          active: false, phase: 'idle', showAt: 0, startedAt: 0, paperMs: 2600,
           points: null, paper: null, paperTargets: null,
           uniforms: null, frame: new THREE.Object3D(),
           direction: new THREE.Vector3(), count: 0,
@@ -3266,6 +3496,7 @@
           letter.paper.position.y = .45;
           if (g.envelopeOnly) {
             letter.envelope.visible = true;
+            letter.envelope.rotation.z = 0;
             letter.envelope.scale.setScalar(.58);
             letter.envelope.position.set(0, bottom - .08, -.12);
             return;
@@ -3571,6 +3802,7 @@
         }
 
         function updateFinale(now) {
+          if (finale.phase === 'pause' && now >= finale.showAt) startFinale();
           if (!finale.active) return;
           const elapsedMs = Math.max(0, now - finale.startedAt);
           const u = finale.uniforms;
@@ -4116,7 +4348,7 @@
         }
 
         function collapse(fromUser) {
-          if (!state.exploded || finale.active) return;
+          if (!state.exploded || finale.phase !== 'idle') return;
 
           /* 礼盒还开着（飞入 / 炸开 / 展示 / 返回中）：圣诞树必须保持炸开，不能合拢 */
           if (feature.active) {
@@ -4135,7 +4367,7 @@
 
         /* 手动触发（空格 / 点击画面） */
         function manualToggle() {
-          if (!intro.started || finale.active) return;
+          if (!intro.started || finale.phase !== 'idle') return;
           if (!state.exploded) {
             explode('manual');
             if (cameraActive) state.autoCollapseAt = performance.now() + 8000;
@@ -4599,6 +4831,8 @@
 
           /* --- 礼盒及其信纸共用绕树轨道，选中后从轨道飞到中央 --- */
           updateFeature(dt);
+          letterShade.visible = feature.active;
+          if (feature.active) letterShade.material.uniforms.opacity.value = feature.gift.flyEase * .62;
 
           const halfWidth = dist * Math.tan(camera.fov * Math.PI / 360) * camera.aspect;
           const orbitLimit = Math.max(3.6, halfWidth - 1.8);
@@ -4679,7 +4913,7 @@
             if (orbiting) c.mesh.rotateZ((1 - g.flyEase) * Math.sin(elapsed * 1.3 + g.phase) * .12);
             // 同时限制宽高，窄屏也能看到完整信纸。
             const viewHeight = 2 * Math.tan(camera.fov * Math.PI / 360) * (dl - push);
-            const fit = Math.min(1.5, viewHeight * .64 / 3.7, viewHeight * camera.aspect * .78 / 2.9);
+            const fit = Math.min(2.15, viewHeight * .74 / 3.7, viewHeight * camera.aspect * .9 / 2.9);
             const readingScale = (0.42 + 0.58 * rv) * fit;
             // 展开的照片和图文信等比放大，阅读时仍按可视区域适配。
             const orbitScale = opened
@@ -4732,7 +4966,7 @@
           }
 
           /* --- HUD --- */
-          if (finale.active) {
+          if (finale.active || finale.phase === 'pause') {
             setTxt(stHand, 'hand', '礼物 · 全部查看完成');
             pillHand.classList.remove('hot');
           } else if (cameraActive) {
@@ -4756,24 +4990,29 @@
           }
 
           let sceneTxt;
+          const moreText = !letterReader.hidden &&
+            letterReader.scrollTop + letterReader.clientHeight < letterReader.scrollHeight - 2;
           if (finale.active) {
             if (finale.phase === 'paper') sceneTxt = '星光成笺';
             else if (finale.phase === 'farewell-burst') sceneTxt = '信纸化作星光';
             else if (finale.phase === 'farewell-gather') sceneTxt = '星光寄语';
             else if (finale.phase === 'farewell') sceneTxt = FAREWELL_TEXT;
-            else sceneTxt = '最后一封信';
+            else sceneTxt = moreText ? '最后一封信 · 向下滚动阅读' : '最后一封信';
+          } else if (finale.phase === 'pause') {
+            sceneTxt = '星光环绕';
           } else if (finale.rebuildAt) {
             sceneTxt = returning < .22 ? '星光绽放' : '星光汇聚 · 圣诞树重现';
           } else if (intro.started && assemble < 1 && !state.exploded) {
             sceneTxt = '星光盘旋成树';
           } else if (feature.active) {
             const letterStatus = {
-              fly: feature.gift.envelopeOnly ? '粒子信封飞入中央' : '礼盒飞入中央',
-              burst: '礼盒拆开 · 粒子信封浮现',
+              fly: feature.gift.envelopeOnly ? '一封来信' : '一份礼物',
+              burst: '礼盒拆开',
               envelope: '信封轻启', letter: '信纸缓缓抽出',
-              hold: '信件已展开', back: '信纸飞回轨道'
+              hold: moreText ? '向下滚动阅读' : feature.gift.envelopeOnly ? '轻触画面收起照片' : '信件已展开',
+              back: '信纸飞回轨道'
             };
-            sceneTxt = letterStatus[feature.phase] + ' · 树保持炸开';
+            sceneTxt = letterStatus[feature.phase];
           } else if (finalOrbit) {
             sceneTxt = gifts.length + ' 份心意已归位 · 绕树旋转';
           } else if (giftGraceUntil) {
