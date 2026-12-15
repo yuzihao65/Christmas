@@ -95,7 +95,11 @@
       opacity: 0;
     }
 
-    .ui.finale .scene-letter {
+    .ui.finale .scene-letter,
+    .ui.orbit .hint,
+    .ui.orbit .cam,
+    .ui.orbit .title p,
+    .ui.orbit #pillHand {
       display: none;
     }
 
@@ -1073,9 +1077,9 @@
           这个冬天似乎与往常的冬天有些不同,出乎我的意料我的身边多了一个你.我以为我会在大学里一直与我的兄弟们一起度过,没想到像你说的,你像天使般的恶魔一样就这么闯进了我的生活,让我多了一份对待生活的乐趣.
           其实现在想想这个过程和结果都好梦幻,我们高中三年好像并不是很熟,我很庆幸我能够在大学里与你相知,相熟.相互喜欢.可能我上辈子拯救了银河系吧.我也会想为什么我在高中为什么没有和你相知,相熟,相互喜欢,我想也许是上辈子许愿这辈子不那么早遇见,不这么早去认识.
           我始终把你当作上天赐给我的礼物,所以我会始终珍惜你,一直陪着你.
-          王凌飞,我喜欢你,一直,所以以此信寄你永恒的爱以及自太古至永劫的思念.
+          王凌飞,我喜欢你,一直,我有时候笨笨的,很多话不会说,所以以此信寄你永恒的爱以及自太古至永劫的思念.
           愿你永远开心,温暖与好运常伴.
-                                                                喻子豪
+                                                                 喻子豪
       `;
 
       const CFG = {
@@ -1207,14 +1211,13 @@
           uTime: { value: 0 },
           uProgress: { value: 0 },
           uSizeScale: { value: 1 },
-          /* 入场进度：0 = 粒子还在画面之外的水流里，1 = 完全聚成圣诞树 */
+          /* 开场成形与结尾回聚 */
           uAssemble: { value: 0 },
-          /* 树底环绕的半径与高度：水流先绕底部转几圈，再由下而上升起 */
-          uSwirlR: { value: 2.9 },
-          uSwirlY: { value: CFG.TREE_BASE_Y + 0.9 }
+          uReturn: { value: 1 },
+          uCloudScale: { value: 1 }
         };
 
-        /* 首页状态：点击按钮后 started = true，粒子开始从四周涌入 */
+        /* 首页状态 */
         const intro = {
           started: false,
           t: 0
@@ -1225,40 +1228,60 @@
         /* 粒子流汇聚成树的总时长（秒）—— 想更慢就调大 */
         const ASSEMBLE_TIME = 7.2;
 
-        /* 计算入场起点的参考相机：与首帧相机位姿一致，保证起点落在画面之外 */
-        const introCam = new THREE.PerspectiveCamera(52, 1, 0.1, 400);
-        introCam.position.set(0, 5.9, 18.2);
-        introCam.lookAt(0, 4.15, 0);
-        introCam.updateMatrixWorld(true);
-
-        const _edgeV = new THREE.Vector3();
-
-        /* 粒子流的起点：所有粒子都从画面左侧同一个"出水口"涌出，形成一道细流 */
-        function flowStart(out) {
-          const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
-          const tanY = Math.tan((52 * Math.PI / 180) * 0.5);
-          const d = rand(7, 10.5);
-          /* 保证在任何画幅下都落在画面左侧之外（摄像机有轻微摆动，多推一段更稳） */
-          const nx = -(2.4 + rand(0, 0.8));
-          const ny = rand(-0.2, 0.2) + 0.06;          /* 更细的一束"水柱" */
-          const x = nx * tanY * aspect * d;
-          const y = ny * tanY * d;
-          return out.set(x, y, -d).applyMatrix4(introCam.matrixWorld);
-        }
-
         /* ---------- 3.3 粒子着色器 ---------- */
+
+        // 统一树身、爱心和包装的轨迹。使用相机坐标接续文字爆散的终点。
+        const ASSEMBLY_GLSL = `
+          uniform float uAssemble, uReturn, uCloudScale;
+          attribute vec3 aCloud;
+          vec4 assembleParticle(vec3 target, float seed, bool gift, out float settle, out float alpha) {
+            vec4 dest = viewMatrix * vec4(target, 1.);
+            float base = ${CFG.TREE_BASE_Y.toFixed(2)};
+            float h = clamp((target.y - base) / ${(CFG.TREE_H + 3.3).toFixed(2)}, 0., 1.);
+            settle = 1.;
+            alpha = 1.;
+            if (uReturn < 1.) {
+              vec3 start = aCloud * uCloudScale - vec3(0., 0., 12.);
+              float delay = (gift ? .40 : .22 + h * .22) + .12 * seed;
+              float t = smoothstep(delay, delay + .43, uReturn);
+              float bend = sin(3.14159 * t);
+              float angle = bend * (1.25 + seed) + .8 * (uReturn - .20) * (1. - t);
+              start.xy = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * start.xy;
+              vec3 pos = mix(start, dest.xyz, t);
+              pos.z += bend * (seed - .5) * 4.;
+              settle = smoothstep(.34, 1., t);
+              alpha = smoothstep(.18, .29, uReturn);
+              return vec4(pos, 1.);
+            }
+            if (uAssemble >= 1.) return dest;
+
+            // 三束光沿树冠收窄，到达各自高度后依次散入松枝。
+            float launch = gift ? .60 + seed * .12 : seed * .27;
+            float duration = gift ? .27 : .17 + .54 * h;
+            float t = clamp((uAssemble - launch) / duration, 0., 1.);
+            float noise = fract(seed * 137.13);
+            float strand = floor(fract(seed * 61.79) * 3.);
+            float y = mix(base - .85, target.y, t);
+            float level = clamp((y - base) / ${CFG.TREE_H.toFixed(2)}, 0., 1.);
+            float radius = ${CFG.TREE_R.toFixed(2)} * pow(1. - level, .92) + .36;
+            radius *= .28 + .72 * smoothstep(base - .85, base + .22, y);
+            radius += (noise - .5) * .32;
+            float angle = (y - base) * 1.78 - uAssemble * 12. + strand * 2.0944 + .15 * noise;
+            vec3 flow = vec3(cos(angle) * radius, y + .12 * (noise - .5), sin(angle) * radius);
+            settle = smoothstep(gift ? .52 : .73, 1., t);
+            alpha = smoothstep(0., .10, t);
+            return viewMatrix * vec4(mix(flow, target, settle), 1.);
+          }
+        `;
 
         const PARTICLE_VERT = `
       uniform float uTime;
       uniform float uProgress;
       uniform float uSizeScale;
-      uniform float uAssemble;
-      uniform float uSwirlR;
-      uniform float uSwirlY;
+      ${ASSEMBLY_GLSL}
 
       attribute vec3 aFog;
       attribute vec3 aColor;
-      attribute vec3 aStart;
       attribute float aSize;
       attribute float aDelay;
 
@@ -1293,53 +1316,15 @@
         pos.y += cos(uTime * 1.05 + aDelay * 5.100) * swirl;
         pos.z += sin(uTime * 0.75 + aDelay * 4.300) * swirl;
 
-        /* ---- 入场：一道从同一侧涌出的白色细流 → 绕树底转几圈 → 由下而上成形 ---- */
-        /* 大错峰：粒子陆续进入水流，任意时刻都能看到一条从起点流向树心的"水流" */
-        vec3 worldFinal = (modelMatrix * vec4(pos, 1.0)).xyz;
-        /* 目标越高越晚入场 → 整棵树自下而上长出来 */
-        float hf = clamp((worldFinal.y - uSwirlY) / 9.0, 0.0, 1.0);
-        float ai = clamp((uAssemble - (aDelay * 0.22 + hf * 0.30)) / 0.46, 0.0, 1.0);
-
-        float flyT  = smoothstep(0.00, 0.20, ai);              /* 出水口 → 树底 */
-        float spinT = clamp((ai - 0.18) / 0.44, 0.0, 1.0);     /* 绕着树底转两圈 */
-        float riseT = smoothstep(0.58, 1.0, ai);               /* 由下而上 → 归位 */
-
+        vec3 target = (modelMatrix * vec4(pos, 1.)).xyz;
+        float settle, alpha;
+        vec4 mv = assembleParticle(target, aDelay, false, settle, alpha);
         float h1 = fract(aDelay * 137.13);
         float h2 = fract(aDelay * 61.79);
-        float strand = floor(h1 * 3.0);
-        float ringR = uSwirlR * (0.88 + strand * 0.07 + (h2 - 0.5) * 0.035);
-        float ringY = uSwirlY + strand * 0.16 + h2 * 0.18;
-
-        /* 环绕点：半径/高度从"树底圈"逐步过渡到自己的目标半径/高度 */
-        float targetR = length(worldFinal.xz);
-        float orbR = mix(ringR, targetR, riseT);
-        float orbY = mix(ringY, worldFinal.y, riseT * 0.98);
-        /* 底部绕 2 圈多一点，升起时再补半圈，形成螺旋上升 */
-        float ang = aDelay * 6.28318 + uTime * 0.5 + spinT * 11.0 + riseT * 2.6;
-        vec3 orbitPos = vec3(cos(ang) * orbR, orbY, sin(ang) * orbR);
-
-        /* 涌入段：从出水口沿一条弯向树底的曲线飞过来 */
-        vec3 flowB = vec3(
-          mix(aStart.x, cos(ang) * ringR, 0.65),
-          ringY + 0.9,
-          mix(aStart.z, sin(ang) * ringR, 0.65)
-        );
-        vec3 entryPos = mix(mix(aStart, flowB, flyT), mix(flowB, orbitPos, flyT), flyT);
-
-        /* 沿程起伏，像水流经过；两端收敛为零 */
-        float ripple = sin(flyT * 9.0 + aDelay * 6.283 + uTime * 2.0) * sin(flyT * 3.14159265);
-        entryPos.y += ripple * 0.14;
-        entryPos.z += cos(flyT * 7.0 + strand * 2.094 + uTime * 0.8) * sin(flyT * 3.14159265) * 0.12;
-
-        vec3 worldPos = mix(entryPos, worldFinal, riseT);
-
-        float settle = smoothstep(0.72, 1.0, ai);
-
-        vec4 mv = viewMatrix * vec4(worldPos, 1.0);
         float dist = max(-mv.z, 0.1);
 
         float px = aSize * uSizeScale * (200.0 / dist) * (1.0 + 0.85 * p);
-        float flowSize = clamp(px * mix(0.38, 0.52, h2), 0.65, 3.2 * uSizeScale);
+        float flowSize = clamp(px * mix(.7, 1.28, h2), 1.15, 4.2 * uSizeScale);
         gl_PointSize = mix(flowSize, clamp(px, 1.0, 46.0 * uSizeScale), settle);
         gl_Position = projectionMatrix * mv;
 
@@ -1347,8 +1332,8 @@
         float twinkle = 0.70 + 0.30 * sin(uTime * 2.2 + aDelay * 40.0);
         float flowTwinkle = 0.78 + 0.22 * sin(uTime * 1.3 + aDelay * 40.0);
 
-        vAlpha = mix(flowTwinkle * 0.68, twinkle, settle) * depthFade * (1.0 - 0.22 * p)
-          * smoothstep(0.0, 0.035, ai);
+        vAlpha = mix(flowTwinkle * 0.83, twinkle, settle) * depthFade * (1.0 - 0.22 * p)
+          * alpha;
         /* 冰蓝与薄荷色细流，穿插少量暖金光点，落位时融入树体颜色。 */
         vec3 flowColor = mix(vec3(0.59, 0.81, 1.0), vec3(0.62, 1.0, 0.84), h2);
         flowColor = mix(flowColor, vec3(1.0, 0.84, 0.56), step(0.94, h1) * 0.7);
@@ -1383,8 +1368,7 @@
               uProgress: U.uProgress,
               uSizeScale: U.uSizeScale,
               uAssemble: U.uAssemble,
-              uSwirlR: U.uSwirlR,
-              uSwirlY: U.uSwirlY
+              uReturn: U.uReturn, uCloudScale: U.uCloudScale
             },
             vertexShader: PARTICLE_VERT,
             fragmentShader: PARTICLE_FRAG,
@@ -1428,20 +1412,12 @@
           const col = new Float32Array(count * 3);
           const size = new Float32Array(count);
           const delay = new Float32Array(count);
-          const start = new Float32Array(count * 3);
-          const sv = new THREE.Vector3();
 
           for (let i = 0; i < count; i++) {
             const item = filler(i, count);
             pos[i * 3] = item.p[0];
             pos[i * 3 + 1] = item.p[1];
             pos[i * 3 + 2] = item.p[2];
-
-            /* 入场起点：画面左侧的水流里（世界坐标） */
-            flowStart(sv);
-            start[i * 3] = sv.x;
-            start[i * 3 + 1] = sv.y;
-            start[i * 3 + 2] = sv.z;
 
             const f = item.f || fogTarget();
             fog[i * 3] = f[0];
@@ -1461,7 +1437,7 @@
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
           geo.setAttribute('aFog', new THREE.BufferAttribute(fog, 3));
           geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
-          geo.setAttribute('aStart', new THREE.BufferAttribute(start, 3));
+          geo.setAttribute('aCloud', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
           geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
           geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
 
@@ -1476,7 +1452,7 @@
         const treeGroup = new THREE.Group();
         scene.add(treeGroup);
 
-        const cBottom = new THREE.Color(0x0a7052);
+        const cBottom = new THREE.Color(0x0b996e);
         const cMid = new THREE.Color(0x22d99a);
         const cTop = new THREE.Color(0x9dffd8);
         const cGold = new THREE.Color(0xffc36b);
@@ -1488,11 +1464,13 @@
           const u = Math.random();
           const hy = CFG.TREE_H * (1 - Math.sqrt(1 - u));   // 底部更密
           const t = hy / CFG.TREE_H;
-          const tier = 1 + 0.055 * Math.sin(hy * 2.6);
+          // 松枝分层向外舒展，枝梢留出起伏的轮廓。
+          const a = Math.random() * Math.PI * 2;
+          const layer = t * 5.5 + .04 * Math.sin(a * 7);
+          const tier = 1 + .085 * Math.sin(layer * Math.PI * 2) + .035 * Math.sin(a * 13 + hy);
           const rMax = CFG.TREE_R * Math.pow(1 - t, 0.92) * tier;
           const fill = 0.52 + 0.48 * Math.sqrt(Math.random());
           const r = rMax * fill;
-          const a = Math.random() * Math.PI * 2;
 
           const p = [
             Math.cos(a) * r,
@@ -1521,24 +1499,139 @@
         });
         treeGroup.add(treePoints);
 
-        /* ---------- 3.5 螺旋彩灯 ---------- */
+        /* ---------- 3.5 金边缎带、灯串和星饰 ---------- */
+
+        // 缎带、灯串与星饰共用一条绕树的螺旋线。
+        const ribbonArc = Math.PI * 7.5;
+        function ribbonPath(t) {
+          const angle = t * ribbonArc - .5;
+          const h = .075 + t * .86;
+          const y = CFG.TREE_BASE_Y + h * CFG.TREE_H + .16 * Math.cos(angle * 3);
+          const radius = CFG.TREE_R * Math.pow(1 - h, .92) * 1.09 + .12;
+          const width = .39 - t * .19;
+          const drop = width * .65 + .28 * (1 - Math.cos(angle * 3));
+          return { angle, y, radius, width, drop };
+        }
+
+        const decorations = new THREE.Group();
+        treeGroup.add(decorations);
+        const ribbon = (function buildRibbon() {
+          const positions = [], uvs = [], indices = [];
+          const segments = 420;
+          for (let i = 0; i <= segments; i++) {
+            const { angle, y, radius, width } = ribbonPath(i / segments);
+            for (const v of [0, 1]) {
+              const dy = (v - .5) * width;
+              const r = radius - dy * (.4 + .3 * Math.sin(angle * 2));
+              positions.push(Math.cos(angle) * r, y + dy, Math.sin(angle) * r);
+              uvs.push(angle, v);
+            }
+            const j = i * 2;
+            if (i) indices.push(j - 2, j - 1, j, j, j - 1, j + 1);
+          }
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          geometry.setIndex(indices);
+          const material = new THREE.ShaderMaterial({
+            uniforms: { uTime: U.uTime, uOpacity: { value: 0 } },
+            vertexShader: `
+              varying vec2 vUv;
+              varying float vFacing;
+              void main() {
+                vUv = uv;
+                vec3 radial = normalize(vec3(position.x, 0., position.z));
+                vec4 mv = modelViewMatrix * vec4(position, 1.);
+                vFacing = dot(normalMatrix * radial, normalize(-mv.xyz));
+                gl_Position = projectionMatrix * mv;
+              }
+            `,
+            fragmentShader: `
+              uniform float uTime, uOpacity;
+              varying vec2 vUv;
+              varying float vFacing;
+              void main() {
+                float edge = min(vUv.y, 1. - vUv.y);
+                float sheen = .5 + .5 * cos(5. * vUv.x - uTime * .85 + vUv.y * 1.6);
+                vec3 satin = mix(vec3(.43, .01, .08), vec3(.94, .12, .2), sheen);
+                satin += vec3(.25, .18, .1) * pow(sin(vUv.y * 3.14159), 3.);
+                vec3 gold = mix(vec3(1., .58, .16), vec3(1., .97, .72), sheen);
+                vec3 color = mix(gold, satin, smoothstep(.08, .17, edge));
+                float sparkle = pow(.5 + .5 * cos(42. * vUv.x - uTime), 12.);
+                color += sparkle * (1. - smoothstep(.08, .28, edge)) * vec3(.4, .38, .32);
+                float front = smoothstep(-.48, .18, vFacing);
+                gl_FragColor = vec4(color, uOpacity * (.08 + .9 * front));
+              }
+            `,
+            transparent: true, depthWrite: false, side: THREE.DoubleSide
+          });
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.renderOrder = 3;
+          decorations.add(mesh);
+          return mesh;
+        })();
 
         const garlandPoints = buildSystem(CFG.GARLAND_COUNT, (i, n) => {
-          const t = (i + 0.5) / n;
-          const y = t * CFG.TREE_H * 0.97;
-          const ang = t * Math.PI * 2 * 5;
-          const r = CFG.TREE_R * Math.pow(1 - y / CFG.TREE_H, 0.92) * 1.02;
+          const { angle, y, radius, drop } = ribbonPath((i + .5) / n);
+          const r = radius + drop * .42;
           const p = [
-            Math.cos(ang) * r + rand(-0.045, 0.045),
-            y + CFG.TREE_BASE_Y + rand(-0.045, 0.045),
-            Math.sin(ang) * r + rand(-0.045, 0.045)
+            Math.cos(angle) * r,
+            y - drop,
+            Math.sin(angle) * r
           ];
           const warm = Math.random();
           const col = warm > 0.72 ? cWarm.clone() : cGold.clone();
           col.multiplyScalar(rand(0.62, 1.0));
-          return { p: p, c: [col.r, col.g, col.b], s: rand(0.17, 0.3), d: Math.random() };
+          return { p, c: [col.r, col.g, col.b], s: i % 12 ? rand(.18, .25) : .54 };
         });
         treeGroup.add(garlandPoints);
+        const thread = new THREE.Line(garlandPoints.geometry, new THREE.LineBasicMaterial({
+          color: 0xffcd6a, transparent: true, depthWrite: false
+        }));
+        thread.renderOrder = 3;
+        decorations.add(thread);
+
+        const starTexture = canvasTexture(256, 256, ctx => {
+          ctx.translate(128, 128);
+          const glow = ctx.createRadialGradient(0, 0, 6, 0, 0, 128);
+          glow.addColorStop(0, '#fff7bb');
+          glow.addColorStop(.4, 'rgba(255,175,46,.48)');
+          glow.addColorStop(1, 'rgba(255,157,28,0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(-128, -128, 256, 256);
+          const corners = Array.from({ length: 10 }, (_, i) => {
+            const a = i * Math.PI / 5, r = i % 2 ? 38 : 86;
+            return [Math.sin(a) * r, -Math.cos(a) * r];
+          });
+          const facets = ['#ffb63e', '#fff9cf', '#ffda78', '#e8821a', '#fff6a2'];
+          for (let i = 0; i < 10; i++) {
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(...corners[i]);
+            ctx.lineTo(...corners[(i + 1) % 10]);
+            ctx.fillStyle = facets[i % facets.length];
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#fff2b9';
+            ctx.stroke();
+          }
+        });
+        const treeStars = [];
+        function addTreeStar(angle, radius, y, size) {
+          const star = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: starTexture, transparent: true, depthWrite: false
+          }));
+          star.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+          star.renderOrder = 4;
+          decorations.add(star);
+          treeStars.push({ star, angle, size, topper: radius === 0 });
+        }
+        addTreeStar(0, 0, CFG.TREE_BASE_Y + CFG.TREE_H - .1, 1.65);
+        for (let i = 0; i < 11; i++) {
+          const valley = (i + .5) * Math.PI * 2 / 3;
+          const { angle, radius, y, drop } = ribbonPath((valley + .5) / ribbonArc);
+          addTreeStar(angle, radius + drop * .42, y - drop, .94 - i * .025);
+        }
 
         /* ---------- 3.6 树冠 3D 粒子立体爱心 ---------- */
 
@@ -1833,20 +1926,16 @@
               uBurst: burst,
               uSizeScale: U.uSizeScale,
               uAssemble: U.uAssemble,
-              uSwirlR: U.uSwirlR,
-              uSwirlY: U.uSwirlY
+              uReturn: U.uReturn, uCloudScale: U.uCloudScale
             },
             vertexShader: `
               uniform float uTime;
               uniform float uBurst;
               uniform float uSizeScale;
-              uniform float uAssemble;
-              uniform float uSwirlR;
-      uniform float uSwirlY;
+              ${ASSEMBLY_GLSL}
 
               attribute vec3 aFog;
               attribute vec3 aColor;
-              attribute vec3 aStart;
               attribute float aSize;
               attribute float aDelay;
 
@@ -1867,47 +1956,16 @@
                 pos.y += cos(uTime * 1.05 + aDelay * 5.100) * swirl;
                 pos.z += sin(uTime * 0.75 + aDelay * 4.300) * swirl;
 
-                /* 礼盒也由同一道白色水流带出来：绕底部转几圈后再就位 */
-                vec3 worldFinal = (modelMatrix * vec4(pos, 1.0)).xyz;
-                float hf = clamp((worldFinal.y - uSwirlY) / 9.0, 0.0, 1.0);
-                float ai = clamp((uAssemble - 0.05 - (aDelay * 0.22 + hf * 0.30)) / 0.42, 0.0, 1.0);
-
-                float flyT  = smoothstep(0.00, 0.20, ai);
-                float spinT = clamp((ai - 0.18) / 0.44, 0.0, 1.0);
-                float riseT = smoothstep(0.58, 1.0, ai);
-
-                float h1 = fract(aDelay * 137.13);
-                float h2 = fract(aDelay * 61.79);
-                float ringR = uSwirlR * (0.88 + 0.24 * h1);
-                float ringY = uSwirlY + h2 * 0.9;
-
-                float targetR = length(worldFinal.xz);
-                float orbR = mix(ringR, targetR, riseT);
-                float orbY = mix(ringY, worldFinal.y, riseT * 0.98);
-                float ang = aDelay * 6.28318 + uTime * 0.5 + spinT * 11.0 + riseT * 2.6;
-                vec3 orbitPos = vec3(cos(ang) * orbR, orbY, sin(ang) * orbR);
-
-                vec3 flowB = vec3(
-                  mix(aStart.x, cos(ang) * ringR, 0.65),
-                  ringY + 0.9,
-                  mix(aStart.z, sin(ang) * ringR, 0.65)
-                );
-                vec3 entryPos = mix(mix(aStart, flowB, flyT), mix(flowB, orbitPos, flyT), flyT);
-
-                float ripple = sin(flyT * 9.0 + aDelay * 6.283 + uTime * 2.0) * sin(flyT * 3.14159265);
-                entryPos.y += ripple * 0.4;
-
-                vec3 worldPos = mix(entryPos, worldFinal, riseT);
-
-                float settle = smoothstep(0.72, 1.0, ai);
-
-                vec4 mv = viewMatrix * vec4(worldPos, 1.0);
+                vec3 target = (modelMatrix * vec4(pos, 1.)).xyz;
+                float settle, alpha;
+                vec4 mv = assembleParticle(target, aDelay, true, settle, alpha);
                 float dist = max(-mv.z, 0.1);
-                gl_PointSize = clamp(aSize * uSizeScale * (200.0 / dist) * (1.0 - 0.45 * p), 1.0, 34.0 * uSizeScale);
+                float size = mix(.085 + .08 * fract(aDelay * 31.), aSize, settle) * uSizeScale * (200.0 / dist);
+                gl_PointSize = clamp(size * (1.0 - 0.45 * p), 1.0, 34.0 * uSizeScale);
                 gl_Position = projectionMatrix * mv;
 
-                vColor = mix(vec3(0.9, 0.95, 1.0), aColor, settle);
-                vAlpha = (1.0 - smoothstep(0.3, 0.78, uBurst)) * smoothstep(0.0, 0.12, ai);
+                vColor = mix(vec3(1., .85, .58), aColor, settle);
+                vAlpha = (1.0 - smoothstep(0.3, 0.78, uBurst)) * alpha * mix(.42, 1., settle);
               }
             `,
             fragmentShader: `
@@ -2054,20 +2112,12 @@
           const col = new Float32Array(count * 3);
           const size = new Float32Array(count);
           const delay = new Float32Array(count);
-          const start = new Float32Array(count * 3);
-          const sv = new THREE.Vector3();
 
           for (let i = 0; i < count; i++) {
             const pt = shell[i];
             pos[i * 3] = pt.p[0];
             pos[i * 3 + 1] = pt.p[1];
             pos[i * 3 + 2] = pt.p[2];
-
-            /* 入场起点：画面左侧的水流里，与树体共用同一道粒子流 */
-            flowStart(sv);
-            start[i * 3] = sv.x;
-            start[i * 3 + 1] = sv.y;
-            start[i * 3 + 2] = sv.z;
 
             /* 以盒心为中心向四周炸开，碎粒留在原地附近 */
             const bx = randn();
@@ -2096,7 +2146,7 @@
           geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
           geo.setAttribute('aFog', new THREE.BufferAttribute(fog, 3));
           geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
-          geo.setAttribute('aStart', new THREE.BufferAttribute(start, 3));
+          geo.setAttribute('aCloud', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
           geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
           geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
 
@@ -2116,7 +2166,7 @@
 
           gifts.push({
             envelopeOnly: !!cfg.envelopeOnly,
-            obj: holder,
+            obj: holder, shell: ptsObj,
             aura: aura,
             burst: burst,
             orbit: new THREE.Vector3(Math.cos(cfg.a) * cfg.r, cfg.y, Math.sin(cfg.a) * cfg.r),
@@ -2265,7 +2315,7 @@
         const orbs = [];
 
         (function buildOrbs() {
-          const ORB_COUNT = 26;
+          const ORB_COUNT = 20;
           const ORB_COLORS = [0xffd27a, 0x8bffd0, 0x9fd8ff, 0xff9ecb, 0xfff3d0];
           const glowTex = haloTexture('rgba(255,255,255,0.95)', 'rgba(255,255,255,0.28)');
 
@@ -2339,11 +2389,11 @@
             const coneR = CFG.TREE_R * Math.pow(Math.max(1 - coneT, 0.04), 0.92);
             const orbitR = Math.max(0.55, coneR * rand(0.97, 1.13));
 
-            const orbR = rand(0.15, 0.29);
+            const orbR = rand(0.12, 0.22);
             const ang0 = i * 2.39996 + rand(-0.28, 0.28);
             const color = new THREE.Color(ORB_COLORS[i % ORB_COLORS.length]);
 
-            const n = 92;
+            const n = 54;
             const pos = new Float32Array(n * 3);
             const fog = new Float32Array(n * 3);
             const col = new Float32Array(n * 3);
@@ -2727,8 +2777,7 @@
 
         /* 密集微光构成信封表面，暖金粒子勾出折线和轮廓。 */
         function envelopePanel(triangles, edges, order, seal = false) {
-          const positions = [], colors = [], sizes = [], delays = [], starts = [];
-          const start = new THREE.Vector3();
+          const positions = [], colors = [], sizes = [], delays = [];
           function addPoint(x, y, z, accent = false) {
             positions.push(x, y, z);
             const brightness = rand(.82, 1.08);
@@ -2736,8 +2785,6 @@
             colors.push(...color.map(value => value * brightness));
             sizes.push(accent ? .16 : .105);
             delays.push(Math.random());
-            flowStart(start);
-            starts.push(start.x, start.y, start.z);
           }
           for (const [a, b, c] of triangles) {
             const steps = 38;
@@ -2770,7 +2817,7 @@
           geo.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
           geo.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
           geo.setAttribute('aDelay', new THREE.Float32BufferAttribute(delays, 1));
-          geo.setAttribute('aStart', new THREE.Float32BufferAttribute(starts, 3));
+          geo.setAttribute('aCloud', new THREE.BufferAttribute(new Float32Array(positions.length), 3));
           const points = new THREE.Points(geo, giftMaterial({ value: 0 }));
           points.frustumCulled = false;
           points.renderOrder = order;
@@ -2975,7 +3022,6 @@
 
         /* 信纸归位后的保护期：3 秒内暂停手势合拢，结束后恢复手势控制 */
         const GIFT_GRACE_MS = 3000;
-        const FINAL_ORBIT_MS = 2300;
         let giftGraceUntil = 0;
 
         /* 只有圣诞树处于「炸开成雾团」的状态，礼盒才允许被拆开 */
@@ -2989,7 +3035,7 @@
         }
 
         function openNextGift(gift = gifts.find(item => !feature.viewed.has(item))) {
-          if (!intro.started || finale.active || finale.orbitUntil) return;
+          if (!intro.started || finale.active || finale.phase === 'orbit') return;
           if (feature.active) {
             if (feature.phase === 'hold') closeGift();
             else if (feature.phase === 'back') feature.pending = true;
@@ -3086,10 +3132,9 @@
               feature.gift = null;
               feature.letter = null;
 
-              /* 所有图片和信纸归位后，先绕树片刻，再进入结尾。 */
+              /* 最后一份礼物归位时，场景粒子直接汇成信纸。 */
               if (feature.viewed.size === gifts.length) {
-                feature.pending = false;
-                finale.orbitUntil = performance.now() + FINAL_ORBIT_MS;
+                startFinale();
               } else if (feature.pending) {
                 feature.pending = false;
                 openNextGift();
@@ -3100,20 +3145,21 @@
           }
         }
 
-        /* ---------- 3.8c 结尾：原场景粒子 → 5 秒倒计时 → 最终大信纸 ---------- */
+        /* ---------- 3.8c 结尾：原场景粒子 → 最后一封信 ---------- */
 
         const finale = {
-          active: false, phase: 'idle', orbitUntil: 0, startedAt: 0, digit: 5,
-          gatherMs: 1600, countdownMs: 5000, paperMs: 2600,
-          points: null, paper: null, digits: null, paperTargets: null,
+          active: false, phase: 'idle', startedAt: 0, paperMs: 2600,
+          points: null, paper: null, paperTargets: null,
           uniforms: null, frame: new THREE.Object3D(),
           direction: new THREE.Vector3(), count: 0,
-          endingAt: 0, burstMs: 1500, wordMs: 2400,
+          endingAt: 0, burstMs: 1500, wordMs: 2400, returnAt: 0,
+          rebuildAt: 0, rebuildMs: 4400,
+          hiddenPoints: [],
           cloudTargets: null, wordTargets: null
         };
         const FINAL_PAPER_W = 5.4;
         const FINAL_PAPER_H = 7.2;
-        const FAREWELL_TEXT = '永远想你!';
+        const FAREWELL_TEXT = '永远爱你!';
         const FAREWELL_W = 12.4;
         const FAREWELL_H = 3.6;
         const finishJourneyBtn = $('#finishJourney');
@@ -3207,9 +3253,126 @@
             finale.paper.visible = false;
             if (t >= 1 && finale.phase !== 'farewell') {
               finale.phase = 'farewell';
+              finale.returnAt = now + 3000;
               farewellAnnouncement.textContent = FAREWELL_TEXT;
             }
           }
+        }
+
+        /* 结尾把打开的包装挂到对应信纸下方，随信纸一起面向镜头。 */
+        function showOpenedGift(letter) {
+          const g = letter.gift;
+          const bottom = .3 - letter.paperHeight / 2;
+          letter.paper.position.y = .45;
+          if (g.envelopeOnly) {
+            letter.envelope.visible = true;
+            letter.envelope.scale.setScalar(.58);
+            letter.envelope.position.set(0, bottom - .08, -.12);
+            return;
+          }
+
+          // 盒盖沿左上边缘翻开，复用原礼盒的粒子和丝带颜色。
+          const shell = g.shell;
+          const pos = shell.geometry.attributes.position;
+          const half = g.base.edge / 2;
+          const angle = Math.PI * .72;
+          for (let i = 0; i < pos.count; i++) {
+            if (Math.abs(pos.getY(i) - half) > .0001) continue;
+            const offset = pos.getX(i) + half;
+            pos.setXY(i, -half + Math.cos(angle) * offset, half + Math.sin(angle) * offset);
+          }
+          pos.needsUpdate = true;
+          g.burst.value = 0;
+          shell.scale.set(1.14, .85, 1.14);
+          shell.rotation.set(.35, -.28, 0);
+          shell.position.set(0, bottom - .22, 0);
+          letter.mesh.add(shell);
+        }
+
+        // 把字形向外抛散，每个粒子系统接收粒子云中对应的那一段。
+        function beginReturn(now) {
+          const cloud = finale.cloudTargets;
+          // 同一束内的星光速度有快慢，外缘微微弯曲，留出放射状的空隙。
+          const rays = 76;
+          const spreadY = Math.min(9, 4.8 / farewellScale());
+          for (let i = 0; i < cloud.length; i += 3) {
+            const x = finale.wordTargets[i], y = finale.wordTargets[i + 1];
+            const direction = Math.atan2(y * 2, x) + rand(-1.9, 1.9);
+            const ray = Math.round(direction * rays / (2 * Math.PI));
+            const radius = (.22 + .78 * Math.sqrt(Math.random())) * (.9 + .16 * Math.sin(ray * 13.7));
+            const angle = ray * 2 * Math.PI / rays + radius * .19 + randn() * .012;
+            cloud[i] = Math.cos(angle) * radius * 7.7 + x * .025;
+            cloud[i + 1] = Math.sin(angle) * radius * spreadY + y * .05;
+            cloud[i + 2] = rand(-1.5, 1.2);
+          }
+          let offset = 0;
+          for (const obj of finale.hiddenPoints) {
+            const attr = obj.geometry.attributes.aCloud;
+            if (!attr) continue;
+            attr.array.set(cloud.subarray(offset, offset + attr.array.length));
+            attr.needsUpdate = true;
+            offset += attr.array.length;
+          }
+          setFinalTargets(finale.wordTargets, cloud);
+          finale.rebuildAt = now;
+          finale.active = false;
+          finale.phase = 'orbit';
+          state.exploded = false;
+          state.progress = state.target = 0;
+          for (const letter of letters) {
+            letter.gift.angle = letter.gift.letterIndex * Math.PI * 2 / letters.length;
+            showOpenedGift(letter);
+          }
+          detectRunning = cameraActive = false;
+          videoEl.srcObject?.getTracks().forEach(track => track.stop());
+          videoEl.srcObject = null;
+          farewellAnnouncement.textContent = '星光散开，重新汇成圣诞树';
+        }
+
+        function updateReturn(now) {
+          const t = clamp((now - finale.rebuildAt) / finale.rebuildMs, 0, 1);
+          U.uReturn.value = t;
+          U.uCloudScale.value = farewellScale();
+          if (t >= .18 && finale.hiddenPoints.length) {
+            for (const obj of finale.hiddenPoints) obj.visible = true;
+            finale.hiddenPoints.length = 0;
+            fireworkTrails.mesh.visible = true;
+            document.body.classList.remove('finale-mode');
+          }
+          if (finale.points) {
+            // 镜头切回树的视角时，文字仍在相同的屏幕位置。
+            camera.getWorldDirection(finale.direction);
+            finale.frame.position.copy(camera.position).addScaledVector(finale.direction, 12);
+            finale.frame.quaternion.copy(camera.quaternion);
+            finale.frame.scale.setScalar(U.uCloudScale.value);
+            finale.frame.updateMatrixWorld(true);
+            const u = finale.uniforms;
+            u.uFrame.value.copy(finale.frame.matrixWorld);
+            u.uMorph.value = 1 - Math.pow(1 - Math.min(1, t / .22), 2);
+            u.uSolid.value = THREE.MathUtils.smoothstep(t, .18, .32);
+            if (t >= .32) disposeFinale();
+          }
+          if (t >= 1) {
+            finale.rebuildAt = 0;
+            uiEl.classList.replace('finale', 'orbit');
+            farewellAnnouncement.textContent = '礼盒和信件已全部打开，正围绕圣诞树旋转';
+          }
+        }
+
+        function farewellScale() {
+          const height = 24 * Math.tan(camera.fov * Math.PI / 360);
+          return Math.min(height * .64 / FAREWELL_H, height * camera.aspect * .86 / FAREWELL_W);
+        }
+
+        function disposeFinale() {
+          scene.remove(finale.points, finale.paper);
+          finale.paper.material.map.dispose();
+          for (const obj of [finale.points, finale.paper]) {
+            obj.geometry.dispose();
+            obj.material.dispose();
+          }
+          finale.points = finale.paper = finale.uniforms = null;
+          finale.paperTargets = finale.cloudTargets = finale.wordTargets = null;
         }
 
         function finalPaperPoint(u, v, out) {
@@ -3235,35 +3398,7 @@
           return geo;
         }
 
-        /* 从数字的实心字形内采样，所有场景粒子都会参与组成数字。 */
-        function sampleFinalDigit(digit, count) {
-          const cv = document.createElement('canvas');
-          cv.width = 256; cv.height = 320;
-          const ctx = cv.getContext('2d');
-          ctx.fillStyle = '#fff';
-          ctx.font = 'bold 286px Georgia, "Times New Roman", serif';
-          ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-          const metrics = ctx.measureText(String(digit));
-          const baseline = (320 + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-          ctx.fillText(String(digit), 128, baseline);
-          const rgba = ctx.getImageData(0, 0, 256, 320).data;
-          const pixels = [];
-          for (let y = 0; y < 320; y += 2) {
-            for (let x = 0; x < 256; x += 2) {
-              if (rgba[(y * 256 + x) * 4 + 3] > 160) pixels.push([x, y]);
-            }
-          }
-          const target = new Float32Array(count * 3);
-          for (let i = 0; i < count; i++) {
-            const pixel = pixels[(Math.random() * pixels.length) | 0];
-            target[i * 3] = (pixel[0] + Math.random() * 2 - 128) * .020;
-            target[i * 3 + 1] = (160 - pixel[1] - Math.random() * 2) * .020;
-            target[i * 3 + 2] = rand(-.08, .08);
-          }
-          return target;
-        }
-
-        /* 在当前世界坐标中接住原有粒子，而不是凭空切换一组数字特效。 */
+        /* 以场景中每颗粒子的当前世界坐标作为汇聚起点。 */
         function captureFinalParticles() {
           scene.updateMatrixWorld(true);
           const sources = [];
@@ -3330,6 +3465,7 @@
               sizes[cursor] = a.aSize ? a.aSize.getX(i) : .09;
               alpha[cursor] = opacity;
             }
+            if (obj.visible) finale.hiddenPoints.push(obj);
             obj.visible = false;
           }
           return { count, pos, colors, sizes, alpha };
@@ -3344,8 +3480,7 @@
         function startFinale() {
           if (finale.active) return;
           finale.active = true;
-          finale.orbitUntil = 0;
-          finale.phase = 'gather';
+          finale.phase = 'paper';
           feature.pending = false;
           giftGraceUntil = 0;
           state.autoCollapseAt = 0;
@@ -3355,8 +3490,6 @@
           fireworkTrails.mesh.visible = false;
           const snapshot = captureFinalParticles();
           finale.count = snapshot.count;
-          finale.digits = {};
-          for (let i = 1; i <= 5; i++) finale.digits[i] = sampleFinalDigit(i, snapshot.count);
           finale.paperTargets = new Float32Array(snapshot.count * 3);
           const paperPoint = new THREE.Vector3();
           for (let i = 0; i < snapshot.count; i++) {
@@ -3367,10 +3500,10 @@
           geo.setAttribute('aColor', new THREE.BufferAttribute(snapshot.colors, 3));
           geo.setAttribute('aSize', new THREE.BufferAttribute(snapshot.sizes, 1));
           geo.setAttribute('aAlpha', new THREE.BufferAttribute(snapshot.alpha, 1));
-          geo.setAttribute('aFrom', new THREE.BufferAttribute(finale.digits[5].slice(), 3));
-          geo.setAttribute('aTo', new THREE.BufferAttribute(finale.digits[5].slice(), 3));
+          geo.setAttribute('aFrom', new THREE.BufferAttribute(new Float32Array(snapshot.count * 3), 3));
+          geo.setAttribute('aTo', new THREE.BufferAttribute(finale.paperTargets.slice(), 3));
           finale.uniforms = {
-            uTime: U.uTime, uSizeScale: U.uSizeScale,
+            uTime: U.uTime, uSizeScale: U.uSizeScale, uReturn: U.uReturn,
             uFrame: { value: new THREE.Matrix4() },
             uGather: { value: 0 }, uMorph: { value: 1 },
             uPaper: { value: 0 }, uSolid: { value: 0 }, uGreeting: { value: 0 }
@@ -3378,7 +3511,7 @@
           const mat = new THREE.ShaderMaterial({
             uniforms: finale.uniforms,
             vertexShader: `
-              uniform float uTime, uSizeScale, uGather, uMorph, uPaper, uSolid, uGreeting;
+              uniform float uTime, uSizeScale, uGather, uMorph, uPaper, uSolid, uGreeting, uReturn;
               uniform mat4 uFrame;
               attribute vec3 aColor, aFrom, aTo;
               attribute float aSize, aAlpha;
@@ -3395,6 +3528,10 @@
                 vec4 mv = viewMatrix * vec4(world, 1.0);
                 gl_Position = projectionMatrix * mv;
                 float size = mix(aSize, .085, uGather) * mix(1.0, .8, uPaper) * mix(1.0, 1.15, uGreeting);
+                if (uReturn < 1.) {
+                  float spark = fract(abs(aTo.z) * 37.);
+                  size *= 1. + smoothstep(0., .12, uReturn) * (.32 + 1.6 * pow(spark, 8.));
+                }
                 gl_PointSize = clamp(size * uSizeScale * 200.0 / max(-mv.z, .1), 1.0, 32.0);
                 vec3 gold = mix(vec3(1.0, .70, .35), vec3(1.0, .94, .76), .35 + .25 * sin(aTo.x * 5.0));
                 vColor = mix(aColor, mix(gold, vec3(.96, .88, .68), uPaper), uGather);
@@ -3430,15 +3567,11 @@
           finale.paper.renderOrder = 8;
           finale.paper.visible = false;
           scene.add(finale.paper);
-          // 采样与建模完成后开始计时，倒计时始终完整显示五秒。
           finale.startedAt = performance.now();
         }
 
         function updateFinale(now) {
-          if (!finale.active) {
-            if (finale.orbitUntil && now >= finale.orbitUntil) startFinale();
-            return;
-          }
+          if (!finale.active) return;
           const elapsedMs = Math.max(0, now - finale.startedAt);
           const u = finale.uniforms;
           const ease = x => x * x * (3 - 2 * x);
@@ -3449,7 +3582,7 @@
           const ending = finale.phase.startsWith('farewell');
           const wordBlend = ending ? ease(clamp((now - finale.endingAt - finale.burstMs) / finale.wordMs, 0, 1)) : 0;
           const paperFit = Math.min(viewHeight * .76 / FINAL_PAPER_H, viewHeight * camera.aspect * .86 / FINAL_PAPER_W);
-          const wordFit = Math.min(viewHeight * .64 / FAREWELL_H, viewHeight * camera.aspect * .86 / FAREWELL_W);
+          const wordFit = farewellScale();
           const fit = lerp(paperFit, wordFit, wordBlend);
           finale.frame.scale.setScalar(fit);
           finale.frame.updateMatrixWorld(true);
@@ -3461,37 +3594,20 @@
             updateFarewell(now);
             return;
           }
-          if (elapsedMs < finale.gatherMs) {
-            u.uGather.value = ease(elapsedMs / finale.gatherMs);
-          } else if (elapsedMs < finale.gatherMs + finale.countdownMs) {
-            finale.phase = 'countdown';
-            u.uGather.value = 1;
-            const tick = (elapsedMs - finale.gatherMs) / 1000;
-            const digit = Math.max(1, 5 - Math.floor(tick));
-            if (digit !== finale.digit) {
-              setFinalTargets(finale.digits[finale.digit], finale.digits[digit]);
-              finale.digit = digit;
-            }
-            u.uMorph.value = digit === 5 ? 1 : ease(clamp((tick % 1) / .22, 0, 1));
-          } else {
-            if (finale.phase !== 'paper' && finale.phase !== 'done') {
-              setFinalTargets(finale.digits[1], finale.paperTargets);
-              finale.phase = 'paper';
-              u.uGather.value = 1;
-            }
-            const t = clamp((elapsedMs - finale.gatherMs - finale.countdownMs) / finale.paperMs, 0, 1);
-            u.uMorph.value = ease(t);
-            u.uPaper.value = ease(t);
-            const solid = ease(clamp((t - .6) / .4, 0, 1));
-            u.uSolid.value = solid;
-            finale.paper.visible = solid > 0;
-            finale.paper.material.opacity = solid;
-            if (t >= 1) {
-              finale.phase = 'done';
-              finale.points.visible = false;
-              finishJourneyBtn.hidden = false;
-              uiEl.classList.add('letter-ready');
-            }
+          if (finale.phase !== 'paper') return;
+          // 粒子落到纸面时同步显出正文，避免切换时出现空白。
+          const t = Math.min(1, elapsedMs / finale.paperMs);
+          u.uGather.value = THREE.MathUtils.smoothstep(t, 0, .76);
+          u.uPaper.value = ease(t);
+          const solid = THREE.MathUtils.smoothstep(t, .68, 1);
+          u.uSolid.value = solid;
+          finale.paper.visible = solid > 0;
+          finale.paper.material.opacity = solid;
+          if (t >= 1) {
+            finale.phase = 'done';
+            finale.points.visible = false;
+            finishJourneyBtn.hidden = false;
+            uiEl.classList.add('letter-ready');
           }
         }
 
@@ -3983,7 +4099,7 @@
         const pillHand = $('#pillHand');
 
         function explode(reason) {
-          if (state.exploded || finale.active) return;
+          if (state.exploded || finale.active || finale.phase === 'orbit') return;
           state.exploded = true;
           state.target = 1;
           state.lastTrigger = performance.now();
@@ -4403,23 +4519,20 @@
         function animate() {
           requestAnimationFrame(animate);
 
+          const now = performance.now();
+          if (finale.phase === 'farewell' && now >= finale.returnAt) beginReturn(now);
+          const finalOrbit = finale.phase === 'orbit';
           const dt = Math.min(clock.getDelta(), 0.06);
           elapsed += dt;
 
           U.uTime.value = elapsed;
 
-          /* --- 入场：点开首页后，粒子从画面左侧涌入，汇成水流并聚成圣诞树 --- */
+          /* 开场：三股螺旋粒子流自下而上组成树身和爱心。 */
           if (intro.started && intro.t < 1) {
             intro.t = Math.min(1, intro.t + dt / ASSEMBLE_TIME);
             U.uAssemble.value = intro.t;
           }
           const assemble = U.uAssemble.value;
-          /* 树体由粒子流成形后，饰物再依次浮现 */
-          const propIn = clamp((assemble - 0.72) / 0.28, 0, 1);   /* 灯球 / 爱心柔光 */
-          const auraIn = clamp((assemble - 0.86) / 0.14, 0, 1);   /* 礼盒光晕 */
-          const letterIn = clamp((assemble - 0.9) / 0.1, 0, 1);   /* 信件 */
-          /* 树底的上升粒子流：树成形后启动 */
-          streamPoints.visible = assemble > 0.55 && !finale.active;
 
           /* --- 爆炸进度 --- */
           state.progress += (state.target - state.progress) * (1 - Math.exp(-dt * 3.6));
@@ -4447,8 +4560,30 @@
             camera.lookAt(0, 4.15 + state.progress * 0.6, 0);
           }
 
+          if (finale.rebuildAt) updateReturn(now);
+          const returning = U.uReturn.value;
+          const propIn = THREE.MathUtils.smoothstep(assemble, .76, .98)
+            * THREE.MathUtils.smoothstep(returning, .7, .97);
+          const auraIn = THREE.MathUtils.smoothstep(assemble, .89, 1);
+          const letterIn = THREE.MathUtils.smoothstep(assemble, .60, .92);
+          streamPoints.visible = assemble > .74 && returning > .7 && !finale.active;
+
           /* --- 树体缓慢自转 --- */
           treeGroup.rotation.y += dt * 0.055;
+          const decorOpacity = propIn * clamp(1 - state.progress * 2, 0, 1);
+          decorations.visible = !finale.active && decorOpacity > .001;
+          if (decorations.visible) {
+            ribbon.material.uniforms.uOpacity.value = decorOpacity;
+            thread.material.opacity = .58 * decorOpacity;
+            for (const { star, angle, size, topper } of treeStars) {
+              const pulse = Math.sin(elapsed * 2.2 + angle * 1.7);
+              const front = Math.sin(angle - treeGroup.rotation.y + yaw);
+              const facing = topper ? 1 : clamp(.68 + front, .12, 1);
+              star.material.opacity = decorOpacity * facing * (.9 + .1 * pulse);
+              star.material.rotation = .1 * Math.sin(elapsed + angle);
+              star.scale.setScalar(size * (1 + .08 * pulse));
+            }
+          }
 
           /* --- 树冠 3D 立体爱心（自转 + 心跳） --- */
           heartGroup.rotation.y = Math.sin(elapsed * 0.42) * 0.62 * (1 - state.progress * 0.6);
@@ -4465,11 +4600,25 @@
           /* --- 礼盒及其信纸共用绕树轨道，选中后从轨道飞到中央 --- */
           updateFeature(dt);
 
+          const halfWidth = dist * Math.tan(camera.fov * Math.PI / 360) * camera.aspect;
+          const orbitLimit = Math.max(3.6, halfWidth - 1.8);
           for (let i = 0; i < gifts.length; i++) {
             const g = gifts[i];
-            g.angle += dt * g.base.sp;
-            const gy = g.base.y + Math.sin(elapsed * 0.7 + g.phase) * 0.22;
-            g.orbit.set(Math.cos(g.angle) * g.base.r, gy, Math.sin(g.angle) * g.base.r);
+            g.angle += dt * (finalOrbit ? .16 : g.base.sp);
+            const bob = Math.sin(elapsed * .7 + g.phase) * .16;
+            if (finalOrbit) {
+              // 在相机坐标中补偿透视，近处的图片仍放大，但不会挤到画面边缘。
+              const angle = g.angle + yaw;
+              const depth = Math.sin(angle) * 4.9;
+              const perspective = 1 - depth / dist;
+              const x = Math.cos(angle) * Math.min(7.6, orbitLimit);
+              const y = -1.3 - 3.65 * Math.sin(angle) + bob;
+              g.orbit.set(x * perspective, y * perspective, depth).applyQuaternion(camera.quaternion);
+              g.orbit.y += 4.15;
+            } else {
+              const r = Math.min(g.base.r, orbitLimit);
+              g.orbit.set(Math.cos(g.angle) * r, g.base.y + bob, Math.sin(g.angle) * r);
+            }
 
             if (g.flyEase > 0.001) {
               stagePosition(stageVec);
@@ -4532,10 +4681,15 @@
             const viewHeight = 2 * Math.tan(camera.fov * Math.PI / 360) * (dl - push);
             const fit = Math.min(1.5, viewHeight * .64 / 3.7, viewHeight * camera.aspect * .78 / 2.9);
             const readingScale = (0.42 + 0.58 * rv) * fit;
-            const orbitScale = g.base.edge / (opened ? PAPER_W : 2.9);
+            // 展开的照片和图文信等比放大，阅读时仍按可视区域适配。
+            const orbitScale = opened
+              ? g.base.edge / PAPER_W * (g.envelopeOnly ? 1.55 : 1.35)
+              : g.base.edge / 2.9;
             const scale = orbiting ? lerp(orbitScale, readingScale, g.flyEase) : readingScale;
             c.mesh.scale.setScalar(scale * letterIn);
-            c.paper.material.opacity = letterOpacity;
+            const reveal = THREE.MathUtils.smoothstep(returning, .74 + i * .014, .93 + i * .014);
+            c.paper.material.opacity = letterOpacity * reveal;
+            if (finalOrbit) c.paper.scale.setScalar(.5 + .5 * reveal);
             if (!opened) updateLetter(c);
           }
           /* --- 冲击波 --- */
@@ -4549,14 +4703,13 @@
           }
 
           /* --- 背景烟花（位置与衰减全在 GPU 演算） --- */
-          if (!finale.active && elapsed > nextFirework) {
+          if (!finale.active && returning === 1 && elapsed > nextFirework) {
             spawnFirework(Math.random() < 0.34);
             if (Math.random() < 0.4) setTimeout(() => spawnFirework(false), 180);
             nextFirework = elapsed + rand(0.6, 1.3);
           }
 
           /* --- 手部判定 --- */
-          const now = performance.now();
           updateFinale(now);
           updateLetterReader();
           const handAlive = handState.present && (now - handState.lastSeen < 500);
@@ -4604,13 +4757,15 @@
 
           let sceneTxt;
           if (finale.active) {
-            if (finale.phase === 'gather') sceneTxt = '礼物已全部查看 · 星光汇聚';
-            else if (finale.phase === 'countdown') sceneTxt = '最后一封信 · ' + finale.digit;
-            else if (finale.phase === 'paper') sceneTxt = '星光成笺';
+            if (finale.phase === 'paper') sceneTxt = '星光成笺';
             else if (finale.phase === 'farewell-burst') sceneTxt = '信纸化作星光';
             else if (finale.phase === 'farewell-gather') sceneTxt = '星光寄语';
             else if (finale.phase === 'farewell') sceneTxt = FAREWELL_TEXT;
             else sceneTxt = '最后一封信';
+          } else if (finale.rebuildAt) {
+            sceneTxt = returning < .22 ? '星光绽放' : '星光汇聚 · 圣诞树重现';
+          } else if (intro.started && assemble < 1 && !state.exploded) {
+            sceneTxt = '星光盘旋成树';
           } else if (feature.active) {
             const letterStatus = {
               fly: feature.gift.envelopeOnly ? '粒子信封飞入中央' : '礼盒飞入中央',
@@ -4619,7 +4774,7 @@
               hold: '信件已展开', back: '信纸飞回轨道'
             };
             sceneTxt = letterStatus[feature.phase] + ' · 树保持炸开';
-          } else if (finale.orbitUntil) {
+          } else if (finalOrbit) {
             sceneTxt = gifts.length + ' 份心意已归位 · 绕树旋转';
           } else if (giftGraceUntil) {
             const left = Math.max(1, Math.ceil((giftGraceUntil - now) / 1000));
